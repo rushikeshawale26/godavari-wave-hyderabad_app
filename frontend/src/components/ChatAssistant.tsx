@@ -1,14 +1,14 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Bot,
+  ArrowLeft,
   Check,
-  ChevronDown,
   ExternalLink,
+  MoreHorizontal,
   LoaderCircle,
   MessageCircle,
   Send,
   Sparkles,
-  Trash2,
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -34,21 +34,13 @@ const HR_EMAIL = 'hrgodavariwavetech@gmail.com'
 const HUMAN_REQUEST_PATTERN =
   /\b(?:talk|speak|connect|contact|reach).{0,35}\b(?:human|person|someone|hr|support|team)\b|\b(?:human|person|hr|support|team).{0,35}\b(?:help|assist|speak|talk|contact|connect)\b|\b(?:real person|human assistance|human support)\b/i
 
-const suggestions = [
-  'What services does Godavari Wave provide?',
-  'Do you develop mobile applications?',
-  'Do you provide custom software solutions?',
-  'What technologies do you work with?',
-  'How can I start a project?',
-  'How can I contact the Hyderabad office?',
-  'Are there any current job openings?',
-]
+const suggestions = ['Explore our services', 'Discuss a project', 'Explore quick start guides']
 
 const createWelcomeMessage = (): ConversationMessage => ({
   id: 'welcome',
   role: 'assistant',
   content:
-    'Hello! I can help with Godavari Wave’s services, current openings, project enquiries, and verified contact details.',
+    '👋 Hi there! How can I help today?',
   createdAt: new Date(),
 })
 
@@ -252,13 +244,6 @@ export default function ChatAssistant() {
     toast.success('Conversation cleared.')
   }
 
-  const statusText = {
-    checking: 'Checking assistant',
-    ready: 'AI assistant available',
-    fallback: 'Quick guide active (AI offline)',
-    'not-configured': 'Assistant setup required',
-    error: 'Assistant status unavailable',
-  }[availability]
   const hasVisibleAssistantError = messages.some(
     (message) => Boolean(message.retryQuestion),
   )
@@ -278,12 +263,13 @@ export default function ChatAssistant() {
             transition={{ duration: 0.18, ease: 'easeOut' }}
           >
             <header className="chat-header">
-              <span className="chat-avatar"><Bot size={21} aria-hidden="true" /></span>
+        <button type="button" className="chat-header-button chat-back-button" onClick={() => setIsOpen(false)} aria-label="Close assistant">
+          <ArrowLeft size={20} aria-hidden="true" />
+        </button>
+        <span className="chat-avatar"><Bot size={25} aria-hidden="true" /></span>
               <div className="chat-heading">
-                <h2 id="chat-title">Website assistant</h2>
-                <span className={`chat-status chat-status--${availability}`}>
-                  <i /> {statusText}
-                </span>
+          <h2 id="chat-title">MBot</h2>
+          <span className={`chat-status chat-status--${availability}`}>The team can also help</span>
               </div>
               <div className="chat-header-actions">
                 <button
@@ -293,7 +279,7 @@ export default function ChatAssistant() {
                   aria-label="Clear conversation"
                   title="Clear conversation"
                 >
-                  <Trash2 size={16} aria-hidden="true" />
+                  <MoreHorizontal size={21} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -301,7 +287,7 @@ export default function ChatAssistant() {
                   onClick={() => setIsOpen(false)}
                   aria-label="Close assistant"
                 >
-                  <ChevronDown size={19} aria-hidden="true" />
+                  <X size={19} aria-hidden="true" />
                 </button>
               </div>
             </header>
@@ -459,7 +445,7 @@ export default function ChatAssistant() {
         whileHover={{ scale: 1.04 }}
         whileTap={{ scale: 0.96 }}
       >
-        {isOpen ? <X size={21} aria-hidden="true" /> : <MessageCircle size={22} aria-hidden="true" />}
+        {isOpen ? <X size={21} aria-hidden="true" /> : <Bot size={23} strokeWidth={1.7} aria-hidden="true" />}
       </motion.button>
     </div>
   )
