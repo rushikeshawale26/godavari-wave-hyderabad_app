@@ -14,6 +14,7 @@ const {
   createAdminAccount,
   updateAdminAccount,
   listActivityLogs,
+  updateLogRetentionHold,
   getAdminOverview,
   getAdminNotifications,
   listLeads,
@@ -39,6 +40,9 @@ const {
   listAdminApplications,
   exportApplicationsCsv,
   updateAdminApplication,
+  retryApplicationEmail,
+  cancelApplicationInterview,
+  verifyAdminCareerEmail,
   downloadApplicationResume,
   deleteAdminApplication,
 } = require("../controllers/adminCareersController");
@@ -93,6 +97,11 @@ router.get(
   requireAdminPermission("admins:manage"),
   listActivityLogs
 );
+router.patch(
+  "/logs/:type/:id/retention-hold",
+  requireAdminPermission("admins:manage"),
+  updateLogRetentionHold
+);
 
 // Overview, Analytics & Notifications
 const dashboardPermissions = [
@@ -132,6 +141,11 @@ router.patch(
 router.delete("/jobs/:id", requireAdminPermission("careers:manage"), deleteAdminJob);
 
 // Job Applications Management & Secure Resume Download
+router.post(
+  "/email/verify",
+  requireAdminPermission("careers:manage"),
+  verifyAdminCareerEmail
+);
 router.get(
   "/applications",
   requireAdminPermission("careers:manage"),
@@ -146,6 +160,16 @@ router.patch(
   "/applications/:id",
   requireAdminPermission("careers:manage"),
   updateAdminApplication
+);
+router.post(
+  "/applications/:id/emails/:notificationId/retry",
+  requireAdminPermission("careers:manage"),
+  retryApplicationEmail
+);
+router.post(
+  "/applications/:id/interview/cancel",
+  requireAdminPermission("careers:manage"),
+  cancelApplicationInterview
 );
 router.get(
   "/applications/:id/resume",

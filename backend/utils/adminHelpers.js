@@ -40,7 +40,10 @@ const logAdminActivity = async ({
       summary: String(summary).slice(0, 400),
     });
   } catch (error) {
-    console.error("Failed to record admin activity:", error.message || error);
+    console.error(
+      "Failed to record admin activity:",
+      error.code || "ADMIN_ACTIVITY_WRITE_FAILED"
+    );
   }
 };
 

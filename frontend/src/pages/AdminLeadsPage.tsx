@@ -37,7 +37,6 @@ import {
 import toast from 'react-hot-toast'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import BrandLogo from '../components/BrandLogo'
-import ThemeToggle from '../components/ThemeToggle'
 import AdminLogin from '../components/admin/AdminLogin'
 import { ADMIN_INPUT_BASE } from '../components/admin/adminInputStyles'
 import { useAnimatedCounter } from '../components/admin/useAnimatedCounter'
@@ -743,8 +742,6 @@ export default function AdminLeadsPage() {
                 )}
               </AnimatePresence>
             </div>
-
-            <ThemeToggle />
 
             <div className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 md:flex dark:border-white/15 dark:bg-white/10">
               <ShieldCheck size={14} className="text-blue-600 dark:text-sky-400" />

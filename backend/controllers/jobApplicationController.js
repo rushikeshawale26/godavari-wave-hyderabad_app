@@ -10,6 +10,7 @@ const {
 
 const APPLICATION_STATUSES = [
   "new",
+  "under_review",
   "pending",
   "reviewed",
   "shortlisted",
@@ -218,6 +219,14 @@ const submitJobApplication = async (req, res) => {
       resumeMimeType: stored ? stored.resumeMimeType : "",
       coverLetter: cleanCoverLetter,
       status: "new",
+      activity: [
+        {
+          action: "application_received",
+          message: "Application received.",
+          performedBy: "System",
+          createdAt: new Date(),
+        },
+      ],
     });
 
     return res.status(201).json({

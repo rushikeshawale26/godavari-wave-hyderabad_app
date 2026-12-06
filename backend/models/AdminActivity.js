@@ -33,6 +33,15 @@ const adminActivitySchema = new mongoose.Schema(
       trim: true,
       maxlength: 400,
     },
+    retentionExempt: {
+      type: Boolean,
+      default: false,
+    },
+    retentionHoldReason: {
+      type: String,
+      enum: ["legal_hold", "security_investigation"],
+      default: null,
+    },
   },
   {
     timestamps: { createdAt: "createdAt", updatedAt: false },

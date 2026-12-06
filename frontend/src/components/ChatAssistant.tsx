@@ -1,19 +1,30 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   Bot,
-  ArrowLeft,
-  Check,
+  ChevronDown,
+  Copy,
   ExternalLink,
   MoreHorizontal,
   LoaderCircle,
   MessageCircle,
+  RotateCcw,
   Send,
   Sparkles,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
+import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
+  clearChatConversation,
   getApiErrorMessage,
   getChatStatus,
   sendChatMessages,
@@ -34,13 +45,29 @@ const HR_EMAIL = 'hrgodavariwavetech@gmail.com'
 const HUMAN_REQUEST_PATTERN =
   /\b(?:talk|speak|connect|contact|reach).{0,35}\b(?:human|person|someone|hr|support|team)\b|\b(?:human|person|hr|support|team).{0,35}\b(?:help|assist|speak|talk|contact|connect)\b|\b(?:real person|human assistance|human support)\b/i
 
-const suggestions = ['Explore our services', 'Discuss a project', 'Explore quick start guides']
+const QUICK_ACTIONS = [
+  {
+    label: 'Explore our products',
+    message: 'What products and digital solutions does Godavari Wave offer?',
+  },
+  {
+    label: 'Learn about our services',
+    message: 'What services does Godavari Wave provide?',
+  },
+  { label: 'About Godavari Wave', destination: '/#about' },
+  { label: 'View career opportunities', destination: '/careers' },
+  {
+    label: 'Request a quotation',
+    message: 'I would like to request a quotation for my project.',
+  },
+  { label: 'Contact our team', destination: '/#contact' },
+] as const
 
 const createWelcomeMessage = (): ConversationMessage => ({
   id: 'welcome',
   role: 'assistant',
   content:
-    '👋 Hi there! How can I help today?',
+    '👋 Hi there! Welcome to Godavari Wave Hyderabad. How can I help you today?',
   createdAt: new Date(),
 })
 
@@ -49,10 +76,14 @@ const CHAT_SESSION_STORAGE_KEY = 'godavari-wave-chat-session-id'
 const generateChatSessionId = (): string => {
   try {
     if (window.crypto?.randomUUID) return window.crypto.randomUUID()
+    if (window.crypto?.getRandomValues) {
+      const bytes = window.crypto.getRandomValues(new Uint8Array(24))
+      return `sess-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`
+    }
   } catch {
-    // Fallback when crypto.randomUUID is unavailable
+    // Continue with the fallback when the browser crypto API is unavailable.
   }
-  return `sess-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  return `sess-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`
 }
 
 const getOrCreateChatSessionId = (): string => {
@@ -73,9 +104,123 @@ const formatTime = (date: Date) =>
     minute: '2-digit',
   }).format(date)
 
+const safeMarkdownUrl = (value: string): string | null => {
+  try {
+    const parsed = new URL(value)
+    return ['https:', 'http:', 'mailto:'].includes(parsed.protocol)
+      ? parsed.toString()
+      : null
+  } catch {
+    return null
+  }
+}
+
+const renderInlineMarkdown = (text: string, keyPrefix: string): ReactNode[] => {
+  const expression =
+    /(\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|_([^_]+)_|`([^`]+)`)/g
+  const nodes: ReactNode[] = []
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+  let index = 0
+
+  while ((match = expression.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index))
+    }
+    const key = `${keyPrefix}-${index++}`
+    if (match[2] && match[3]) {
+      const href = safeMarkdownUrl(match[3].trim())
+      nodes.push(
+        href ? (
+          <a
+            href={href}
+            key={key}
+            rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
+            target={href.startsWith('http') ? '_blank' : undefined}
+          >
+            {match[2]}
+          </a>
+        ) : (
+          <Fragment key={key}>{match[2]}</Fragment>
+        ),
+      )
+    } else if (match[4] || match[5]) {
+      nodes.push(<strong key={key}>{match[4] || match[5]}</strong>)
+    } else if (match[6] || match[7]) {
+      nodes.push(<em key={key}>{match[6] || match[7]}</em>)
+    } else if (match[8]) {
+      nodes.push(<code key={key}>{match[8]}</code>)
+    }
+    lastIndex = expression.lastIndex
+  }
+
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex))
+  return nodes
+}
+
+const renderMarkdown = (content: string): ReactNode[] => {
+  const lines = content.replace(/\r\n?/g, '\n').split('\n')
+  const blocks: ReactNode[] = []
+  let paragraph: string[] = []
+  let list: { ordered: boolean; items: string[] } | null = null
+  let blockIndex = 0
+
+  const flushParagraph = () => {
+    if (!paragraph.length) return
+    const key = `paragraph-${blockIndex++}`
+    blocks.push(
+      <p key={key}>{renderInlineMarkdown(paragraph.join(' '), key)}</p>,
+    )
+    paragraph = []
+  }
+
+  const flushList = () => {
+    if (!list) return
+    const key = `list-${blockIndex++}`
+    const List = list.ordered ? 'ol' : 'ul'
+    blocks.push(
+      <List key={key}>
+        {list.items.map((item, index) => (
+          <li key={`${key}-${index}`}>
+            {renderInlineMarkdown(item, `${key}-${index}`)}
+          </li>
+        ))}
+      </List>,
+    )
+    list = null
+  }
+
+  lines.forEach((line) => {
+    const item = line.match(/^\s*(?:[-*+]|\d+[.)])\s+(.+)$/)
+    if (item) {
+      flushParagraph()
+      const ordered = /^\s*\d+[.)]/.test(line)
+      if (list && list.ordered !== ordered) flushList()
+      if (!list) list = { ordered, items: [] }
+      list.items.push(item[1])
+      return
+    }
+    if (!line.trim()) {
+      flushParagraph()
+      flushList()
+      return
+    }
+    flushList()
+    paragraph.push(line.trim())
+  })
+
+  flushParagraph()
+  flushList()
+  return blocks
+}
+
 export default function ChatAssistant() {
+  const navigate = useNavigate()
+  const shouldReduceMotion = useReducedMotion()
   const [isOpen, setIsOpen] = useState(false)
   const [isTyping, setIsTyping] = useState(false)
+  const [isClearing, setIsClearing] = useState(false)
+  const [optionsOpen, setOptionsOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [availability, setAvailability] = useState<
     'checking' | 'ready' | 'fallback' | 'not-configured' | 'error'
@@ -85,6 +230,10 @@ export default function ChatAssistant() {
     createWelcomeMessage(),
   ])
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const launcherRef = useRef<HTMLButtonElement>(null)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
+  const wasOpenRef = useRef(false)
   const messageSequence = useRef(0)
   const requestInFlight = useRef(false)
   const sessionIdRef = useRef<string>(getOrCreateChatSessionId())
@@ -110,21 +259,82 @@ export default function ChatAssistant() {
   }, [])
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [messages, isTyping, isOpen])
+    if (messages.length === 1 && !isTyping) return
+    messagesEndRef.current?.scrollIntoView({
+      behavior: shouldReduceMotion ? 'auto' : 'smooth',
+      block: 'end',
+    })
+  }, [messages, isTyping, isOpen, shouldReduceMotion])
+
+  useEffect(() => {
+    if (isOpen) {
+      wasOpenRef.current = true
+      composerRef.current?.focus()
+      return
+    }
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false
+      launcherRef.current?.focus()
+    }
+  }, [isOpen])
 
   useEffect(() => {
     if (!isOpen) return
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsOpen(false)
+      if (event.key === 'Escape') {
+        if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+        if (optionsOpen) {
+          setOptionsOpen(false)
+        } else {
+          setIsOpen(false)
+        }
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen])
+  }, [isOpen, optionsOpen])
+
+  useEffect(() => {
+    if (!optionsOpen) return
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        setOptionsOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick)
+    return () => document.removeEventListener('mousedown', handleOutsideClick)
+  }, [optionsOpen])
+
+  const startNewConversation = useCallback((successMessage = 'New conversation started.') => {
+    const nextSessionId = generateChatSessionId()
+    sessionIdRef.current = nextSessionId
+    try {
+      window.sessionStorage.setItem(CHAT_SESSION_STORAGE_KEY, nextSessionId)
+    } catch {
+      // The current session can continue without persistent browser storage.
+    }
+    setMessages([createWelcomeMessage()])
+    setDraft('')
+    setOptionsOpen(false)
+    toast.success(successMessage)
+  }, [])
+
+  const handleClearHistory = useCallback(async () => {
+    if (isClearing || isTyping) return
+    setIsClearing(true)
+    try {
+      await clearChatConversation(sessionIdRef.current)
+      startNewConversation('Chat history cleared.')
+    } catch (error) {
+      toast.error(getApiErrorMessage(error))
+    } finally {
+      setIsClearing(false)
+    }
+  }, [isClearing, isTyping, startNewConversation])
 
   const submitMessage = async (value: string, isRetry = false) => {
     const content = value.trim()
-    if (!content || requestInFlight.current || isTyping) return
+    if (!content || requestInFlight.current || isTyping || isClearing) return
     if (content.length > 1200) {
       toast.error('Please keep your message under 1,200 characters.')
       return
@@ -157,6 +367,7 @@ export default function ChatAssistant() {
         ].slice(-11)
     setMessages(nextMessages)
     setDraft('')
+    if (composerRef.current) composerRef.current.style.height = 'auto'
 
     if (HUMAN_REQUEST_PATTERN.test(content)) {
       const assistantMessage: ConversationMessage = {
@@ -171,9 +382,7 @@ export default function ChatAssistant() {
         isFallback: true,
         source: 'fallback',
       }
-      setMessages((current) =>
-        [...current, assistantMessage].slice(-11),
-      )
+      setMessages((current) => [...current, assistantMessage].slice(-11))
       requestInFlight.current = false
       return
     }
@@ -204,12 +413,10 @@ export default function ChatAssistant() {
         isFallback: result.isFallback,
         source: result.source,
       }
-      setMessages((current) =>
-        [...current, assistantMessage].slice(-11),
-      )
+      setMessages((current) => [...current, assistantMessage].slice(-11))
     } catch (error) {
       const message = getApiErrorMessage(error)
-      setAvailability((current) => current === 'checking' ? 'error' : current)
+      setAvailability((current) => (current === 'checking' ? 'error' : current))
       const errorMessage: ConversationMessage = {
         id: `assistant-error-${++messageSequence.current}`,
         role: 'assistant',
@@ -217,9 +424,7 @@ export default function ChatAssistant() {
         createdAt: new Date(),
         retryQuestion: content,
       }
-      setMessages((current) =>
-        [...current, errorMessage].slice(-11),
-      )
+      setMessages((current) => [...current, errorMessage].slice(-11))
     } finally {
       requestInFlight.current = false
       setIsTyping(false)
@@ -231,17 +436,35 @@ export default function ChatAssistant() {
     void submitMessage(draft)
   }
 
-  const clearConversation = () => {
-    const nextSessionId = generateChatSessionId()
-    sessionIdRef.current = nextSessionId
-    try {
-      window.sessionStorage.setItem(CHAT_SESSION_STORAGE_KEY, nextSessionId)
-    } catch {
-      // Ignore storage write errors
+  const handleQuickAction = (action: (typeof QUICK_ACTIONS)[number]) => {
+    if ('message' in action) {
+      void submitMessage(action.message)
+      return
     }
-    setMessages([createWelcomeMessage()])
-    setDraft('')
-    toast.success('Conversation cleared.')
+    setIsOpen(false)
+    navigate(action.destination)
+  }
+
+  const handleCopyResponse = async (content: string) => {
+    try {
+      await navigator.clipboard.writeText(content)
+      toast.success('Response copied.')
+    } catch {
+      toast.error('Unable to copy the response. Please select and copy it manually.')
+    }
+  }
+
+  const handleDraftChange = (value: string) => {
+    setDraft(value)
+    if (composerRef.current) {
+      composerRef.current.style.height = 'auto'
+      composerRef.current.style.height = `${Math.min(composerRef.current.scrollHeight, 144)}px`
+    }
+  }
+
+  const openPrivacyPolicy = () => {
+    setOptionsOpen(false)
+    window.dispatchEvent(new Event('godavari:open-privacy-policy'))
   }
 
   const hasVisibleAssistantError = messages.some(
@@ -249,7 +472,7 @@ export default function ChatAssistant() {
   )
 
   return (
-    <div className="chat-assistant">
+    <div className={`chat-assistant${isOpen ? ' chat-assistant--open' : ''}`}>
       <AnimatePresence>
         {isOpen && (
           <motion.section
@@ -257,54 +480,114 @@ export default function ChatAssistant() {
             role="dialog"
             aria-modal="false"
             aria-labelledby="chat-title"
-            initial={{ opacity: 0, y: 14, scale: 0.97 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 14, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.98 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: 'easeOut' }}
           >
             <header className="chat-header">
-        <button type="button" className="chat-header-button chat-back-button" onClick={() => setIsOpen(false)} aria-label="Close assistant">
-          <ArrowLeft size={20} aria-hidden="true" />
-        </button>
-        <span className="chat-avatar"><Bot size={25} aria-hidden="true" /></span>
+              <span className="chat-avatar">
+                <Bot size={21} aria-hidden="true" />
+              </span>
               <div className="chat-heading">
-          <h2 id="chat-title">MBot</h2>
-          <span className={`chat-status chat-status--${availability}`}>The team can also help</span>
+                <h2 id="chat-title">GW Assistant</h2>
+                <p>AI Assistant • Here to help you.</p>
+                <span
+                  className={`chat-status chat-status--${availability}`}
+                  aria-label={statusText}
+                  title={statusText}
+                >
+                  <i />
+                </span>
               </div>
               <div className="chat-header-actions">
-                <button
-                  type="button"
-                  className="chat-header-button"
-                  onClick={clearConversation}
-                  aria-label="Clear conversation"
-                  title="Clear conversation"
-                >
-                  <MoreHorizontal size={21} aria-hidden="true" />
-                </button>
+                <div className="chat-options" ref={menuRef}>
+                  <button
+                    type="button"
+                    className="chat-header-button"
+                    onClick={() => setOptionsOpen((open) => !open)}
+                    aria-label="Chat options"
+                    aria-haspopup="menu"
+                    aria-expanded={optionsOpen}
+                  >
+                    <MoreHorizontal size={20} aria-hidden="true" />
+                  </button>
+                  {optionsOpen && (
+                    <div className="chat-options-menu" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={isTyping || isClearing}
+                        onClick={() => startNewConversation()}
+                      >
+                        Start New Conversation
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={isTyping || isClearing}
+                        onClick={() => void handleClearHistory()}
+                      >
+                        {isClearing ? 'Clearing…' : 'Clear Chat History'}
+                      </button>
+                      <a
+                        role="menuitem"
+                        href="mailto:info@godavariwave.com?subject=Website%20support"
+                        onClick={() => setOptionsOpen(false)}
+                      >
+                        Contact Support
+                      </a>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={openPrivacyPolicy}
+                      >
+                        Privacy Policy
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   className="chat-header-button"
                   onClick={() => setIsOpen(false)}
-                  aria-label="Close assistant"
+                  aria-label="Close chat"
                 >
-                  <X size={19} aria-hidden="true" />
+                  <X size={18} aria-hidden="true" />
                 </button>
               </div>
             </header>
-            <div className="chat-messages" aria-live="polite" aria-relevant="additions text">
+
+            <div
+              className="chat-messages"
+              aria-live="polite"
+              aria-relevant="additions text"
+              aria-label="Conversation"
+            >
               {messages.map((message) => (
                 <div
                   className={`chat-message chat-message--${message.role}`}
                   key={message.id}
                 >
                   {message.role === 'assistant' && (
-                    <span className="chat-message-avatar"><Sparkles size={14} aria-hidden="true" /></span>
+                    <span className="chat-message-avatar">
+                      <Sparkles size={14} aria-hidden="true" />
+                    </span>
                   )}
                   <div className="chat-message-content">
-                    <p>{message.content}</p>
+                    <div className="chat-message-bubble">
+                      {renderMarkdown(message.content)}
+                    </div>
                     <div className="chat-message-meta">
+                      <span>
+                        {message.role === 'assistant'
+                          ? 'GW Assistant • AI Agent •'
+                          : 'You •'}
+                      </span>
                       <time dateTime={message.createdAt.toISOString()}>
-                        {formatTime(message.createdAt)}
+                        {message.id === 'welcome'
+                          ? 'Just now'
+                          : formatTime(message.createdAt)}
                       </time>
                       {message.role === 'assistant' && message.isFallback && (
                         <span
@@ -357,95 +640,132 @@ export default function ChatAssistant() {
                           void submitMessage(message.retryQuestion || '', true)
                         }
                       >
-                        Retry
+                        <RotateCcw size={13} aria-hidden="true" />
+                        Retry response
                       </button>
                     )}
+                    {message.role === 'assistant' &&
+                      message.id !== 'welcome' &&
+                      !message.retryQuestion && (
+                        <button
+                          type="button"
+                          className="chat-copy-button"
+                          onClick={() => void handleCopyResponse(message.content)}
+                          aria-label="Copy response"
+                          title="Copy response"
+                        >
+                          <Copy size={13} aria-hidden="true" />
+                          Copy
+                        </button>
+                      )}
                   </div>
-                  {message.role === 'user' && (
-                    <span className="chat-message-avatar chat-message-avatar--user">
-                      <Check size={14} aria-hidden="true" />
-                    </span>
-                  )}
                 </div>
               ))}
+
               {messages.length === 1 && (
                 <div className="chat-suggestions">
-                  <span>Suggested questions</span>
-                  {suggestions.map((question) => (
+                  <span>Suggestions</span>
+                  {QUICK_ACTIONS.map((action) => (
                     <button
                       type="button"
-                      key={question}
-                      disabled={isTyping}
-                      onClick={() => void submitMessage(question)}
+                      key={action.label}
+                      disabled={isTyping || isClearing}
+                      onClick={() => handleQuickAction(action)}
                     >
-                      {question}
+                      {action.label}
                     </button>
                   ))}
                 </div>
               )}
               {isTyping && (
-                <div className="chat-typing" role="status" aria-label="Assistant is typing">
-                  <span /><span /><span />
+                <div
+                  className="chat-typing"
+                  role="status"
+                  aria-label="Assistant is typing"
+                >
+                  <span />
+                  <span />
+                  <span />
                 </div>
               )}
               <div ref={messagesEndRef} />
             </div>
+
             {availability === 'not-configured' && !hasVisibleAssistantError && (
               <p className="chat-setup-note">
-                AI replies are unavailable until the backend has a valid OpenAI API key. You can still reach us through the contact form.
+                AI replies are unavailable until the backend has a valid OpenAI API
+                key. You can still reach us through the contact form.
               </p>
             )}
             {availability === 'error' && !hasVisibleAssistantError && (
               <p className="chat-setup-note">
-                The assistant service is unavailable. Please use the contact form instead.
+                The assistant service is unavailable. Please use the contact form
+                instead.
               </p>
             )}
+
             <form className="chat-composer" onSubmit={handleSubmit}>
               <label className="sr-only" htmlFor="chat-message">
-                Ask the website assistant
+                Type your message
               </label>
-              <textarea
-                id="chat-message"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    void submitMessage(draft)
-                  }
-                }}
-                placeholder="Ask us a question…"
-                rows={1}
-                maxLength={1200}
-                disabled={isTyping}
-              />
-              <button
-                type="submit"
-                className="chat-send"
-                aria-label="Send message"
-                disabled={!draft.trim() || isTyping}
-              >
-                {isTyping ? (
-                  <LoaderCircle className="chat-send-spinner" size={18} aria-hidden="true" />
-                ) : (
-                  <Send size={17} aria-hidden="true" />
-                )}
-              </button>
-              <span className="chat-privacy-note">Please don’t share sensitive personal information.</span>
+              <div className="chat-composer-row">
+                <textarea
+                  ref={composerRef}
+                  id="chat-message"
+                  value={draft}
+                  onChange={(event) => handleDraftChange(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault()
+                      void submitMessage(draft)
+                    }
+                  }}
+                  placeholder="Type your message..."
+                  rows={1}
+                  maxLength={1200}
+                  disabled={isTyping || isClearing}
+                />
+                <button
+                  type="submit"
+                  className="chat-send"
+                  aria-label="Send message"
+                  disabled={!draft.trim() || isTyping || isClearing}
+                >
+                  {isTyping ? (
+                    <LoaderCircle
+                      className="chat-send-spinner"
+                      size={18}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Send size={17} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+              <div className="chat-composer-footer">
+                <span>Please don’t share sensitive personal information.</span>
+                <span>Powered by Godavari Wave AI</span>
+              </div>
             </form>
           </motion.section>
         )}
       </AnimatePresence>
       <motion.button
+        ref={launcherRef}
         className={`chat-launcher${isOpen ? ' chat-launcher--open' : ''}`}
         type="button"
-        aria-label={isOpen ? 'Close website assistant' : 'Open website assistant'}
+        aria-label={isOpen ? 'Minimize chat' : 'Open GW Assistant'}
         aria-expanded={isOpen}
+        aria-haspopup="dialog"
         onClick={() => setIsOpen((open) => !open)}
-        whileHover={{ scale: 1.04 }}
-        whileTap={{ scale: 0.96 }}
+        whileHover={shouldReduceMotion ? undefined : { scale: 1.04 }}
+        whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
       >
-        {isOpen ? <X size={21} aria-hidden="true" /> : <Bot size={23} strokeWidth={1.7} aria-hidden="true" />}
+        {isOpen ? (
+          <ChevronDown size={22} aria-hidden="true" />
+        ) : (
+          <MessageCircle size={22} aria-hidden="true" />
+        )}
       </motion.button>
     </div>
   )

@@ -6,6 +6,7 @@ const path = require("node:path");
 const { after, before, beforeEach, test } = require("node:test");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
+const nodemailer = require("nodemailer");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 
 process.env.NODE_ENV = "test";
@@ -19,6 +20,7 @@ process.env.RESUME_UPLOAD_DIR = path.join(
 
 const Admin = require("../models/Admin");
 const AdminActivity = require("../models/AdminActivity");
+const SecurityLog = require("../models/SecurityLog");
 const Branch = require("../models/Branch");
 const ChatConversation = require("../models/ChatConversation");
 const Enquiry = require("../models/enquiry");
@@ -142,7 +144,9 @@ const pdfResume = {
 before(async () => {
   tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "godavari-qa-test-"));
   process.env.RESUME_UPLOAD_DIR = path.join(tempRoot, "resumes");
-  memoryServer = await MongoMemoryServer.create();
+  memoryServer = await MongoMemoryServer.create({
+    instance: { args: ["--setParameter", "ttlMonitorSleepSecs=1"] },
+  });
   await mongoose.connect(memoryServer.getUri("godavari_qa_test"));
   app = require("../server");
   appServer = await new Promise((resolve) => {
@@ -155,6 +159,7 @@ beforeEach(async () => {
   await Promise.all([
     Admin.deleteMany({}),
     AdminActivity.deleteMany({}),
+    SecurityLog.deleteMany({}),
     Branch.deleteMany({}),
     ChatConversation.deleteMany({}),
     Enquiry.deleteMany({}),
@@ -359,6 +364,43 @@ test("expired and inactive jobs are excluded from public listings and chatbot re
   assert.ok(!chat.body.data.reply.includes("Expired Secret Role"));
 });
 
+test("chat history clearing removes only the addressed visitor conversation", async () => {
+  const sessionId = "chat-clear-session-1234";
+  await ChatConversation.create([
+    {
+      sessionId,
+      messages: [{ role: "user", content: "A private visitor message" }],
+    },
+    {
+      sessionId: "another-chat-session-1234",
+      messages: [{ role: "user", content: "Keep this conversation" }],
+    },
+  ]);
+
+  const invalid = await readJson(
+    await request("/api/chat/conversations/invalid%2Fsession", {
+      method: "DELETE",
+    })
+  );
+  assert.equal(invalid.status, 400);
+
+  const cleared = await readJson(
+    await request(`/api/chat/conversations/${sessionId}`, {
+      method: "DELETE",
+    })
+  );
+  assert.equal(cleared.status, 200);
+  assert.equal(
+    await ChatConversation.exists({ sessionId }),
+    null,
+    "the requested visitor conversation should be deleted"
+  );
+  assert.ok(
+    await ChatConversation.exists({ sessionId: "another-chat-session-1234" }),
+    "other visitor conversations must remain untouched"
+  );
+});
+
 test("admin sessions enforce domain permissions and validate assigned permissions", async () => {
   const { admin: actor, token: actorToken } = await createAdmin();
   const created = await readJson(
@@ -509,6 +551,242 @@ test("admin login accepts valid credentials and rejects invalid credentials", as
     await request("/api/admin/auth/logout", { method: "POST" })
   );
   assert.equal(logout.status, 200);
+
+  const securityEvents = await SecurityLog.find().lean();
+  assert.equal(
+    securityEvents.filter((event) => event.eventType === "admin_login_failure")
+      .length,
+    1
+  );
+  assert.equal(
+    securityEvents.filter((event) => event.eventType === "admin_login_success")
+      .length,
+    1
+  );
+  assert.equal(
+    JSON.stringify(securityEvents).includes("wrong-password"),
+    false
+  );
+  for (const event of securityEvents) {
+    for (const key of ["password", "passwordHash", "apiKey", "accessToken"]) {
+      assert.equal(Object.hasOwn(event, key), false);
+    }
+  }
+});
+
+test("admin log views use creation-time windows and preserve authorized retention holds", async () => {
+  const { admin, token } = await createAdmin({ username: "log-admin" });
+  const now = Date.now();
+  const oldDate = new Date(now - 31 * 24 * 60 * 60 * 1000);
+  const recentDate = new Date(now - 2 * 24 * 60 * 60 * 1000);
+  const [recentSecurity, archivedSecurity] = await SecurityLog.create([
+    {
+      eventType: "admin_login_failure",
+      severity: "warning",
+      summary: "Administrator sign-in attempt failed.",
+      createdAt: recentDate,
+    },
+    {
+      eventType: "admin_login_failure",
+      severity: "warning",
+      summary: "Administrator sign-in attempt failed.",
+      createdAt: oldDate,
+    },
+  ]);
+  const [recentActivity, archivedActivity] = await AdminActivity.create([
+    {
+      actorId: admin._id,
+      actorUsername: admin.username,
+      action: "admin.test",
+      targetType: "admin",
+      summary: "Recent activity",
+      createdAt: recentDate,
+    },
+    {
+      actorId: admin._id,
+      actorUsername: admin.username,
+      action: "admin.test",
+      targetType: "admin",
+      summary: "Archived activity",
+      createdAt: oldDate,
+    },
+  ]);
+
+  const recent = await readJson(
+    await request("/api/admin/activity-logs", { token })
+  );
+  assert.equal(recent.status, 200);
+  assert.equal(recent.body.data.retentionPolicy.visibleDays, 30);
+  assert.ok(
+    recent.body.data.securityLogs.some(
+      (log) => log._id === recentSecurity._id.toString()
+    )
+  );
+  assert.ok(
+    !recent.body.data.securityLogs.some(
+      (log) => log._id === archivedSecurity._id.toString()
+    )
+  );
+  assert.ok(
+    recent.body.data.logs.some(
+      (log) => log._id === recentActivity._id.toString()
+    )
+  );
+  assert.ok(
+    !recent.body.data.logs.some(
+      (log) => log._id === archivedActivity._id.toString()
+    )
+  );
+  assert.equal(recent.body.data.summary.successfulLoginAttempts, 1);
+  assert.equal(recent.body.data.summary.failedLoginAttempts, 1);
+  assert.equal(recent.body.data.summary.securityAlerts, 1);
+
+  const archive = await readJson(
+    await request("/api/admin/activity-logs?days=180", { token })
+  );
+  assert.equal(archive.status, 200);
+  assert.ok(
+    archive.body.data.securityLogs.some(
+      (log) => log._id === archivedSecurity._id.toString()
+    )
+  );
+  assert.ok(
+    archive.body.data.logs.some(
+      (log) => log._id === archivedActivity._id.toString()
+    )
+  );
+
+  const held = await readJson(
+    await request(
+      `/api/admin/logs/security/${archivedSecurity._id}/retention-hold`,
+      {
+        method: "PATCH",
+        token,
+        body: { held: true, reason: "legal_hold" },
+      }
+    )
+  );
+  assert.equal(held.status, 200);
+  assert.equal(held.body.data.log.retentionExempt, true);
+  assert.equal(held.body.data.log.retentionHoldReason, "legal_hold");
+
+  const heldActivity = await readJson(
+    await request(
+      `/api/admin/logs/activity/${archivedActivity._id}/retention-hold`,
+      {
+        method: "PATCH",
+        token,
+        body: { held: true, reason: "security_investigation" },
+      }
+    )
+  );
+  assert.equal(heldActivity.status, 200);
+  assert.equal(
+    heldActivity.body.data.log.retentionHoldReason,
+    "security_investigation"
+  );
+
+  const invalidWindow = await readJson(
+    await request("/api/admin/activity-logs?days=9999", { token })
+  );
+  assert.equal(invalidWindow.status, 400);
+
+  const scopedAdmin = await createAdmin({
+    username: "limited-log-admin",
+    role: "sales_manager",
+    permissions: ["leads:manage"],
+  });
+  const denied = await readJson(
+    await request("/api/admin/activity-logs", { token: scopedAdmin.token })
+  );
+  assert.equal(denied.status, 403);
+});
+
+test("MongoDB TTL indexes expire old routine logs by createdAt and retain recent or held logs", async () => {
+  const collectionName = "retention_ttl_test";
+  const collection = mongoose.connection.db.collection(collectionName);
+  await collection.drop().catch((error) => {
+    if (error.code !== 26 && error.codeName !== "NamespaceNotFound") throw error;
+  });
+  await collection.createIndex(
+    { createdAt: 1 },
+    {
+      name: "createdAt_ttl_test",
+      expireAfterSeconds: 1,
+      partialFilterExpression: { retentionExempt: false },
+    }
+  );
+
+  const now = Date.now();
+  await collection.insertMany([
+    {
+      marker: "expired-routine",
+      createdAt: new Date(now - 5000),
+      retentionExempt: false,
+    },
+    {
+      marker: "recent-routine",
+      createdAt: new Date(now),
+      retentionExempt: false,
+    },
+    {
+      marker: "legal-hold",
+      createdAt: new Date(now - 5000),
+      retentionExempt: true,
+    },
+    {
+      marker: "legacy-unclassified",
+      createdAt: new Date(now - 5000),
+    },
+  ]);
+
+  const deadline = Date.now() + 10000;
+  while (
+    Date.now() < deadline &&
+    (await collection.countDocuments({ marker: "expired-routine" })) > 0
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+
+  assert.equal(await collection.countDocuments({ marker: "expired-routine" }), 0);
+  assert.equal(await collection.countDocuments({ marker: "recent-routine" }), 1);
+  assert.equal(await collection.countDocuments({ marker: "legal-hold" }), 1);
+  assert.equal(
+    await collection.countDocuments({ marker: "legacy-unclassified" }),
+    1
+  );
+
+  const {
+    ensureTtlIndex,
+    getRetentionReport,
+  } = require("../scripts/manageLogRetention");
+  const dryRunReport = await getRetentionReport();
+  assert.equal(dryRunReport.collections.length, 2);
+  assert.match(dryRunReport.note, /Counts only/);
+  const idempotentCollection = mongoose.connection.db.collection(
+    "retention_index_idempotency_test"
+  );
+  await ensureTtlIndex(
+    { collection: idempotentCollection },
+    "retention_index_idempotency_test",
+    30
+  );
+  await ensureTtlIndex(
+    { collection: idempotentCollection },
+    "retention_index_idempotency_test",
+    30
+  );
+  await ensureTtlIndex(
+    { collection: idempotentCollection },
+    "retention_index_idempotency_test",
+    31
+  );
+  const retentionIndex = (await idempotentCollection.indexes()).find(
+    (index) => index.name === "retention_index_idempotency_test_createdAt_ttl"
+  );
+  assert.equal(retentionIndex.expireAfterSeconds, 31 * 24 * 60 * 60);
+  await collection.drop();
+  await idempotentCollection.drop();
 });
 
 test("job opening CRUD validates payloads and exposes only active records", async () => {
@@ -553,6 +831,393 @@ test("job opening CRUD validates payloads and exposes only active records", asyn
     await request(`/api/job-openings/${id}`, { method: "DELETE", token })
   );
   assert.equal(deleted.status, 200);
+});
+
+test("application status changes persist independently from candidate email delivery", async () => {
+  const submitted = await readJson(
+    await request("/api/job-applications", {
+      method: "POST",
+      body: applicationPayload(pdfResume),
+    })
+  );
+  const applicationId = submitted.body.data.application._id;
+  const { token } = await createAdmin();
+  const applicationList = await readJson(
+    await request("/api/admin/applications", { token })
+  );
+  assert.equal(applicationList.status, 200);
+  assert.equal(applicationList.body.data.summary.total, 1);
+  assert.equal(applicationList.body.data.summary.new, 1);
+  assert.equal(
+    (await JobApplication.findById(applicationId).lean()).activity[0].action,
+    "application_received"
+  );
+  const originalCreateTransport = nodemailer.createTransport;
+  const previousMailSettings = {
+    EMAIL_PROVIDER: process.env.EMAIL_PROVIDER,
+    SMTP_HOST: process.env.SMTP_HOST,
+    SMTP_PORT: process.env.SMTP_PORT,
+    SMTP_USER: process.env.SMTP_USER,
+    SMTP_PASS: process.env.SMTP_PASS,
+    CAREERS_EMAIL_FROM: process.env.CAREERS_EMAIL_FROM,
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+  };
+  const originalFetch = global.fetch;
+  const transportOptions = [];
+  const sentMessages = [];
+  let shouldFailDelivery = false;
+  Object.assign(process.env, {
+    EMAIL_PROVIDER: "smtp",
+    SMTP_HOST: "smtp.gmail.com",
+    SMTP_PORT: "587",
+    SMTP_USER: "careers@example.test",
+    SMTP_PASS: "test-only-smtp-passphrase",
+    CAREERS_EMAIL_FROM: "Godavari Wave Careers <careers@example.test>",
+  });
+  nodemailer.createTransport = (options) => {
+    transportOptions.push(options);
+    return {
+      verify: async () => true,
+      close: () => {},
+      sendMail: async (message) => {
+        if (shouldFailDelivery) {
+          throw Object.assign(new Error("Invalid login"), {
+            code: "EAUTH",
+            responseCode: 535,
+          });
+        }
+        sentMessages.push(message);
+        return { accepted: [message.to] };
+      },
+    };
+  };
+
+  try {
+    delete process.env.SMTP_HOST;
+    const missingConfiguration = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: { status: "shortlisted" },
+      })
+    );
+    assert.equal(missingConfiguration.status, 200);
+    assert.equal(missingConfiguration.body.data.application.status, "shortlisted");
+    assert.equal(missingConfiguration.body.data.emailDelivery.status, "failed");
+    assert.match(missingConfiguration.body.data.emailDelivery.warning, /SMTP_HOST/);
+    assert.equal(sentMessages.length, 0);
+    const firstFailedNotification = missingConfiguration.body.data.application.emailNotifications.find(
+      (notification) => notification.status === "failed"
+    );
+    assert.ok(firstFailedNotification);
+
+    process.env.SMTP_HOST = "smtp.gmail.com";
+    const verified = await readJson(
+      await request("/api/admin/email/verify", {
+        method: "POST",
+        token,
+      })
+    );
+    assert.equal(verified.status, 200);
+    assert.equal(verified.body.data.provider, "smtp");
+    assert.equal(verified.body.data.authentication, "successful");
+    assert.equal(verified.body.data.authConfigured, true);
+    assert.equal(verified.body.data.port, 587);
+    assert.equal(verified.body.data.secure, false);
+    assert.equal(verified.body.data.starttls, true);
+    assert.equal(transportOptions[0].secure, false);
+    assert.equal(transportOptions[0].requireTLS, true);
+    assert.equal(transportOptions[0].auth.pass, "abcdefghijklmnop");
+    assert.equal(JSON.stringify(verified.body).includes("abcdefghijklmnop"), false);
+    assert.equal(
+      JSON.stringify(verified.body).includes("careers@example.test"),
+      false
+    );
+
+    const { sendCareerEmail, verifyCareerEmailConfiguration } =
+      require("../utils/careerEmail");
+    const originalResendApiKey = process.env.RESEND_API_KEY;
+    process.env.EMAIL_PROVIDER = "resend";
+    process.env.RESEND_API_KEY = "test-resend-key";
+    process.env.CAREERS_EMAIL_FROM = "Godavari Wave <careers@godavariwave.example>";
+    let resendRequest;
+    let resendDomainStatus = 200;
+    let resendAcceptanceId = "email_test_id";
+    global.fetch = async (url, options) => {
+      resendRequest = { url, options };
+      return {
+        ok: String(url).endsWith("/domains") ? resendDomainStatus === 200 : true,
+        status: String(url).endsWith("/domains") ? resendDomainStatus : 200,
+        json: async () =>
+          String(url).endsWith("/domains")
+            ? {
+                data:
+                  resendDomainStatus === 200
+                    ? [{ name: "godavariwave.example", status: "verified" }]
+                    : [],
+              }
+            : { id: resendAcceptanceId },
+      };
+    };
+    const verifiedResend = await verifyCareerEmailConfiguration();
+    assert.equal(verifiedResend.provider, "resend");
+    assert.equal(verifiedResend.verified, true);
+    assert.equal(verifiedResend.authentication, "api_key_verified");
+    resendDomainStatus = 403;
+    const limitedResendVerification = await verifyCareerEmailConfiguration();
+    assert.equal(limitedResendVerification.provider, "resend");
+    assert.equal(limitedResendVerification.verified, false);
+    const resendDelivery = await sendCareerEmail({
+      application: {
+        email: "applicant@example.test",
+        fullName: "QA Applicant",
+        position: "Software Engineer",
+      },
+      type: "shortlisted",
+    });
+    assert.equal(resendDelivery.messageId, "email_test_id");
+    assert.equal(resendRequest.url, "https://api.resend.com/emails");
+    assert.equal(resendRequest.options.method, "POST");
+    assert.equal(
+      resendRequest.options.headers.Authorization,
+      "Bearer test-resend-key"
+    );
+    assert.equal(JSON.stringify(resendDelivery).includes("test-resend-key"), false);
+    resendAcceptanceId = "";
+    await assert.rejects(
+      sendCareerEmail({
+        application: {
+          email: "applicant@example.test",
+          fullName: "QA Applicant",
+          position: "Software Engineer",
+        },
+        type: "shortlisted",
+      }),
+      { code: "EMAIL_PROVIDER_REJECTED" }
+    );
+    global.fetch = originalFetch;
+    process.env.EMAIL_PROVIDER = "smtp";
+    process.env.RESEND_API_KEY = originalResendApiKey || "";
+    process.env.CAREERS_EMAIL_FROM =
+      "Godavari Wave Careers <careers@example.test>";
+    process.env.SMTP_HOST = "smtp.gmail.com";
+
+    await assert.rejects(
+      sendCareerEmail({
+        application: {
+          email: "not-an-email",
+          fullName: "QA Applicant",
+          position: "Software Engineer",
+        },
+        type: "shortlisted",
+      }),
+      { code: "EMAIL_INVALID_CANDIDATE" }
+    );
+
+    const firstRetry = await readJson(
+      await request(
+        `/api/admin/applications/${applicationId}/emails/${firstFailedNotification._id}/retry`,
+        { method: "POST", token }
+      )
+    );
+    assert.equal(firstRetry.status, 200, JSON.stringify(firstRetry.body));
+    assert.ok(firstRetry.body.data, JSON.stringify(firstRetry.body));
+    assert.equal(firstRetry.body.data.application.status, "shortlisted");
+    assert.deepEqual(transportOptions[1], transportOptions[0]);
+    assert.deepEqual(firstRetry.body.data.emailDelivery, {
+      status: "sent",
+      provider: "smtp",
+      providerAccepted: true,
+      recipientDeliveryStatus: "unknown",
+    });
+    assert.equal(
+      firstRetry.body.data.application.emailNotifications.find(
+        (notification) =>
+          notification._id === firstFailedNotification._id
+      ).status,
+      "sent"
+    );
+    assert.equal(sentMessages[0].to, "applicant@example.test");
+    assert.match(sentMessages[0].subject, /shortlisted/i);
+    assert.match(sentMessages[0].from, /Godavari Wave Careers/);
+
+    const unchangedShortlist = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: { status: "shortlisted" },
+      })
+    );
+    assert.equal(unchangedShortlist.status, 200);
+    assert.equal(
+      sentMessages.length,
+      1,
+      "unchanged status must not send a duplicate email"
+    );
+
+    shouldFailDelivery = true;
+    const failedDelivery = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: { status: "rejected" },
+      })
+    );
+    assert.equal(failedDelivery.status, 200, JSON.stringify(failedDelivery.body));
+    assert.equal(failedDelivery.body.data.application.status, "rejected");
+    assert.equal(failedDelivery.body.data.emailDelivery.status, "failed");
+    assert.equal(failedDelivery.body.data.emailDelivery.providerAccepted, false);
+    assert.equal(
+      failedDelivery.body.data.emailDelivery.recipientDeliveryStatus,
+      "unknown"
+    );
+    assert.match(
+      failedDelivery.body.data.emailDelivery.warning,
+      /SMTP_USER and SMTP_PASS/
+    );
+    const failedNotification =
+      failedDelivery.body.data.application.emailNotifications.find(
+        (notification) => notification.type === "rejected"
+      );
+    assert.equal(failedNotification.status, "failed");
+
+    shouldFailDelivery = false;
+    const missingInterviewDate = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: { status: "interview_scheduled" },
+      })
+    );
+    assert.equal(missingInterviewDate.status, 400);
+    assert.equal(sentMessages.length, 1);
+
+    const retried = await readJson(
+      await request(
+        `/api/admin/applications/${applicationId}/emails/${failedNotification._id}/retry`,
+        { method: "POST", token }
+      )
+    );
+    assert.equal(retried.status, 200);
+    assert.equal(retried.body.data.application.status, "rejected");
+    assert.equal(
+      retried.body.data.application.emailNotifications.find(
+        (notification) => notification._id === failedNotification._id.toString()
+      ).status,
+      "sent"
+    );
+
+    const rejected = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: { status: "rejected" },
+      })
+    );
+    assert.equal(rejected.status, 200);
+    assert.match(sentMessages[1].subject, /application/i);
+    assert.equal(sentMessages.length, 2, "unchanged status must not send a duplicate email");
+
+    const scheduled = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: {
+          status: "interview_scheduled",
+          interviewDate: "2030-07-14",
+        },
+      })
+    );
+    assert.equal(scheduled.status, 200);
+    assert.equal(sentMessages[2].to, "applicant@example.test");
+    assert.match(sentMessages[2].text, /14 July 2030/);
+    assert.equal(
+      (await JobApplication.findById(applicationId).lean()).interviewDate
+        .toISOString()
+        .slice(0, 10),
+      "2030-07-14"
+    );
+    const unchangedInterview = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: { status: "interview_scheduled", interviewDate: "2030-07-14" },
+      })
+    );
+    assert.equal(unchangedInterview.status, 200);
+    assert.equal(sentMessages.length, 3, "unchanged interview details must not resend");
+
+    const pastInterview = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: {
+          status: "interview_scheduled",
+          interview: {
+            date: "2020-01-01",
+            time: "09:00",
+            timeZone: "Asia/Kolkata",
+            mode: "online",
+            location: "https://meet.example.test/room",
+          },
+        },
+      })
+    );
+    assert.equal(pastInterview.status, 400);
+    assert.match(pastInterview.body.message, /future/);
+
+    const rescheduled = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: {
+          status: "interview_scheduled",
+          interview: {
+            date: "2030-07-15",
+            time: "12:30",
+            timeZone: "Asia/Kolkata",
+            mode: "online",
+            location: "https://meet.example.test/room",
+            interviewerName: "QA Interviewer",
+            message: "Please join five minutes early.",
+          },
+        },
+      })
+    );
+    assert.equal(rescheduled.status, 200);
+    assert.equal(rescheduled.body.data.application.interview.time, "12:30");
+    assert.match(sentMessages[3].text, /https:\/\/meet\.example\.test\/room/);
+
+    const cancelled = await readJson(
+      await request(`/api/admin/applications/${applicationId}/interview/cancel`, {
+        method: "POST",
+        token,
+      })
+    );
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.body.data.application.status, "under_review");
+    assert.ok(cancelled.body.data.application.interview.cancelledAt);
+
+    const selected = await readJson(
+      await request(`/api/admin/applications/${applicationId}`, {
+        method: "PATCH",
+        token,
+        body: { status: "selected" },
+      })
+    );
+    assert.equal(selected.status, 200);
+    assert.match(sentMessages[5].subject, /congratulations/i);
+    const persisted = await JobApplication.findById(applicationId).lean();
+    assert.ok(persisted.activity.some((event) => event.action === "interview_rescheduled"));
+    assert.ok(persisted.activity.some((event) => event.action === "email_sent"));
+  } finally {
+    nodemailer.createTransport = originalCreateTransport;
+    global.fetch = originalFetch;
+    for (const [key, value] of Object.entries(previousMailSettings)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
 
 test("resume upload failures clean up files and admin deletion removes resumes", async () => {

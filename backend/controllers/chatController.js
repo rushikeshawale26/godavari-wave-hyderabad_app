@@ -72,6 +72,24 @@ const getChatStatus = (_req, res) =>
     },
   });
 
+const clearChatConversation = async (req, res) => {
+  const sessionId = req.params.sessionId;
+  if (typeof sessionId !== "string" || !SESSION_ID_PATTERN.test(sessionId)) {
+    return jsonError(res, 400, "Invalid conversation identifier");
+  }
+
+  try {
+    await ChatConversation.deleteOne({ sessionId });
+    return res.status(200).json({
+      success: true,
+      message: "Conversation history cleared",
+    });
+  } catch (error) {
+    console.error("Clear chat conversation failed:", error.name || "UnknownError");
+    return jsonError(res, 500, "Unable to clear conversation history");
+  }
+};
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const stripLeadingGreeting = (text) =>
@@ -664,5 +682,6 @@ const postChatMessage = async (req, res) => {
 module.exports = {
   getChatStatus,
   postChatMessage,
+  clearChatConversation,
   buildVerifiedFallbackReply,
 };

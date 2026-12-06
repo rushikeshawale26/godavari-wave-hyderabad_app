@@ -21,10 +21,35 @@ export type LeadPriority = 'high' | 'medium' | 'low'
 
 export type ApplicationStatus =
   | 'new'
+  | 'under_review'
   | 'shortlisted'
   | 'interview_scheduled'
   | 'selected'
   | 'rejected'
+
+export interface AdminEmailDeliveryResult {
+  status: 'pending' | 'sent' | 'failed'
+  notificationId?: string
+  warning?: string
+  provider?: 'smtp' | 'resend' | ''
+  providerAccepted: boolean
+  recipientDeliveryStatus: 'unknown' | 'delivered' | 'bounced' | 'complained'
+}
+
+export interface AdminEmailConfigSources {
+  provider?: string
+  from?: string
+  host?: string
+  port?: string
+  user?: string
+  password?: string
+  apiKey?: string
+}
+
+export interface AdminApplicationMutationResult {
+  application: AdminJobApplication
+  emailDelivery?: AdminEmailDeliveryResult
+}
 
 export type AdminRole = 'admin' | 'super_admin' | 'hr_manager' | 'sales_manager'
 
@@ -42,6 +67,8 @@ export const LEAD_STATUS_BADGES: Record<LeadStatus, string> = {
 
 export const APPLICATION_STATUS_BADGES: Record<ApplicationStatus, string> = {
   new: 'border-blue-300/70 bg-blue-50 text-blue-700 dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-sky-300',
+  under_review:
+    'border-sky-300/70 bg-sky-50 text-sky-800 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300',
   shortlisted:
     'border-indigo-300/70 bg-indigo-50 text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-300',
   interview_scheduled:
@@ -123,8 +150,52 @@ export interface AdminJobApplication {
   coverLetter: string
   status: ApplicationStatus
   interviewDate: string | null
+  interview?: {
+    date: string
+    time: string
+    timeZone: string
+    mode: 'online' | 'offline' | 'telephonic'
+    location: string
+    interviewerName: string
+    message: string
+    scheduledBy: string
+    updatedAt: string | null
+    cancelledAt: string | null
+  }
   notes: LeadNote[]
+  activity?: {
+    _id?: string
+    action: string
+    message: string
+    performedBy: string
+    createdAt: string
+  }[]
+  emailNotifications?: {
+    _id: string
+    type: string
+    targetStatus: string
+    status: 'pending' | 'sent' | 'failed'
+    provider?: 'smtp' | 'resend' | ''
+    providerMessageId?: string
+    providerAcceptedAt?: string | null
+    recipientDeliveryStatus?: 'unknown' | 'delivered' | 'bounced' | 'complained'
+    recipient: string
+    subject: string
+    error: string
+    createdAt: string
+    sentAt: string | null
+  }[]
   createdAt: string
+}
+
+export interface ApplicationSummary {
+  total: number
+  new: number
+  under_review: number
+  shortlisted: number
+  interview_scheduled: number
+  selected: number
+  rejected: number
 }
 
 export interface FeedbackItem {
@@ -172,6 +243,44 @@ export interface AdminActivityLog {
   targetId: string
   summary: string
   createdAt: string
+  retentionExempt: boolean
+  retentionClassified: boolean
+  retentionHoldReason: AdminLogHoldReason | null
+}
+
+export type AdminLogHoldReason = 'legal_hold' | 'security_investigation'
+
+export interface AdminSecurityLog {
+  _id: string
+  eventType: string
+  severity: 'info' | 'warning' | 'critical'
+  actorUsername: string
+  summary: string
+  createdAt: string
+  retentionExempt: boolean
+  retentionClassified: boolean
+  retentionHoldReason: AdminLogHoldReason | null
+}
+
+export interface AdminActivityLogsData {
+  logs: AdminActivityLog[]
+  securityLogs: AdminSecurityLog[]
+  summary: {
+    totalLogs: number
+    successfulLoginAttempts: number
+    failedLoginAttempts: number
+    securityAlerts: number
+  }
+  page: number
+  pageSize: number
+  totalActivityLogs: number
+  totalSecurityLogs: number
+  retentionPolicy: {
+    adminActivityDays: number
+    securityLogDays: number
+    dashboardVisibleDays: number
+    visibleDays: number
+  }
 }
 
 export interface AdminOverviewData {
@@ -591,6 +700,7 @@ export const getAdminApplications = async (params: {
   page: number
   totalPages: number
   positions: string[]
+  summary: ApplicationSummary
 }> => {
   const queryParams: Record<string, string | number> = {}
   if (params.q?.trim()) queryParams.q = params.q.trim()
@@ -610,6 +720,7 @@ export const getAdminApplications = async (params: {
       page: number
       totalPages: number
       positions: string[]
+      summary: ApplicationSummary
     }
   }>('/api/admin/applications', { params: queryParams })
   return data.data
@@ -638,18 +749,79 @@ export const exportAdminApplicationsCsv = async (params: {
   return data
 }
 
+export const verifyAdminCareerEmail = async (): Promise<{
+  provider: 'smtp' | 'resend'
+  verified: boolean
+  message?: string
+  runtime?: 'local' | 'render' | 'production'
+  authentication?: 'successful' | 'api_key_verified' | 'unverified'
+  authConfigured?: boolean
+  transport?: 'https'
+  configSources?: AdminEmailConfigSources
+  host?: string
+  port?: number
+  secure?: boolean
+  starttls?: boolean
+}> => {
+  const { data } = await adminHttp.post<{
+    data: {
+      provider: 'smtp' | 'resend'
+      verified: boolean
+      message?: string
+      runtime?: 'local' | 'render' | 'production'
+      authentication?: 'successful' | 'api_key_verified' | 'unverified'
+      authConfigured?: boolean
+      transport?: 'https'
+      configSources?: AdminEmailConfigSources
+      host?: string
+      port?: number
+      secure?: boolean
+      starttls?: boolean
+    }
+  }>('/api/admin/email/verify')
+  return data.data
+}
+
 export const updateAdminApplication = async (
   id: string,
   payload: Partial<{
     status: ApplicationStatus
     interviewDate: string | null
     note: string
+    interview: {
+      date: string
+      time: string
+      timeZone: string
+      mode: 'online' | 'offline' | 'telephonic'
+      location: string
+      interviewerName: string
+      message: string
+    }
   }>,
-): Promise<AdminJobApplication> => {
+): Promise<AdminApplicationMutationResult> => {
   const { data } = await adminHttp.patch<{
-    data: { application: AdminJobApplication }
+    data: AdminApplicationMutationResult
   }>(`/api/admin/applications/${id}`, payload)
-  return data.data.application
+  return data.data
+}
+
+export const cancelAdminApplicationInterview = async (
+  id: string,
+): Promise<AdminApplicationMutationResult> => {
+  const { data } = await adminHttp.post<{
+    data: AdminApplicationMutationResult
+  }>(`/api/admin/applications/${id}/interview/cancel`)
+  return data.data
+}
+
+export const retryAdminApplicationEmail = async (
+  id: string,
+  notificationId: string,
+): Promise<AdminApplicationMutationResult> => {
+  const { data } = await adminHttp.post<{
+    data: AdminApplicationMutationResult
+  }>(`/api/admin/applications/${id}/emails/${notificationId}/retry`)
+  return data.data
 }
 
 export const downloadAdminApplicationResume = async (
@@ -786,9 +958,29 @@ export const updateAdminAccount = async (
   return data.data.admin
 }
 
-export const getAdminActivityLogs = async (): Promise<AdminActivityLog[]> => {
-  const { data } = await adminHttp.get<{ data: { logs: AdminActivityLog[] } }>(
+export const getAdminActivityLogs = async (
+  days?: number,
+  page?: number,
+): Promise<AdminActivityLogsData> => {
+  const params = {
+    ...(days === undefined ? {} : { days }),
+    ...(page === undefined ? {} : { page }),
+  }
+  const { data } = await adminHttp.get<{ data: AdminActivityLogsData }>(
     '/api/admin/activity-logs',
+    { params },
   )
-  return data.data.logs
+  return data.data
+}
+
+export const updateAdminLogRetentionHold = async (
+  type: 'activity' | 'security',
+  id: string,
+  held: boolean,
+  reason?: AdminLogHoldReason,
+): Promise<AdminActivityLog | AdminSecurityLog> => {
+  const { data } = await adminHttp.patch<{
+    data: { log: AdminActivityLog | AdminSecurityLog }
+  }>(`/api/admin/logs/${type}/${id}/retention-hold`, { held, reason })
+  return data.data.log
 }

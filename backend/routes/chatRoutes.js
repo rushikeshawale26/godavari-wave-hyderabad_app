@@ -3,6 +3,7 @@ const { rateLimit } = require("express-rate-limit");
 const {
   getChatStatus,
   postChatMessage,
+  clearChatConversation,
 } = require("../controllers/chatController");
 
 const router = express.Router();
@@ -19,6 +20,7 @@ const chatLimiter = rateLimit({
 });
 
 router.post("/", chatLimiter, postChatMessage);
+router.delete("/conversations/:sessionId", chatLimiter, clearChatConversation);
 router.get("/status", getChatStatus);
 
 module.exports = router;

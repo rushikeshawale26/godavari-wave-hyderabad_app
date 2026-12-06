@@ -493,6 +493,7 @@ export function JobApplicationStatsChart({
 }) {
   const labels: Record<string, string> = {
     new: 'New',
+    under_review: 'Under Review',
     shortlisted: 'Shortlisted',
     interview_scheduled: 'Interview',
     selected: 'Selected',

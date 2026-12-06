@@ -21,6 +21,55 @@ const applicationNoteSchema = new mongoose.Schema(
   { _id: true }
 );
 
+const applicationActivitySchema = new mongoose.Schema(
+  {
+    action: { type: String, required: true, trim: true },
+    message: { type: String, required: true, trim: true },
+    performedBy: { type: String, default: "System", trim: true },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
+const interviewSchema = new mongoose.Schema(
+  {
+    date: { type: String, default: "" },
+    time: { type: String, default: "" },
+    timeZone: { type: String, default: "Asia/Kolkata" },
+    mode: { type: String, enum: ["online", "offline", "telephonic"], default: "online" },
+    location: { type: String, default: "" },
+    interviewerName: { type: String, default: "" },
+    message: { type: String, default: "" },
+    scheduledBy: { type: String, default: "" },
+    updatedAt: { type: Date, default: null },
+    cancelledAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
+const emailNotificationSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true },
+    type: { type: String, required: true },
+    targetStatus: { type: String, default: "" },
+    status: { type: String, enum: ["pending", "sent", "failed"], default: "pending" },
+    provider: { type: String, enum: ["", "smtp", "resend"], default: "" },
+    providerMessageId: { type: String, default: "" },
+    providerAcceptedAt: { type: Date, default: null },
+    recipientDeliveryStatus: {
+      type: String,
+      enum: ["unknown", "delivered", "bounced", "complained"],
+      default: "unknown",
+    },
+    recipient: { type: String, required: true, trim: true },
+    subject: { type: String, default: "" },
+    error: { type: String, default: "" },
+    interview: { type: mongoose.Schema.Types.Mixed, default: null },
+    createdAt: { type: Date, default: Date.now },
+    sentAt: { type: Date, default: null },
+  },
+  { _id: true }
+);
 const jobApplicationSchema = new mongoose.Schema(
   {
     fullName: {
@@ -83,6 +132,7 @@ const jobApplicationSchema = new mongoose.Schema(
       type: String,
       enum: [
         "new",
+        "under_review",
         "pending",
         "reviewed",
         "shortlisted",
@@ -96,8 +146,20 @@ const jobApplicationSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    interview: {
+      type: interviewSchema,
+      default: () => ({}),
+    },
     notes: {
       type: [applicationNoteSchema],
+      default: [],
+    },
+    activity: {
+      type: [applicationActivitySchema],
+      default: [],
+    },
+    emailNotifications: {
+      type: [emailNotificationSchema],
       default: [],
     },
   },

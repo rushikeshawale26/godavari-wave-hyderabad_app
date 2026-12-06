@@ -1633,9 +1633,6 @@ function HomePage({ onOpenCareers }: { onOpenCareers: () => void }) {
         onClose={handleCloseEnquiryPopup}
         onSubmitted={handleEnquirySubmitted}
       />
-      <Suspense fallback={null}>
-        <ChatAssistant />
-      </Suspense>
     </>
   )
 }
@@ -1702,6 +1699,9 @@ function AppRoutes() {
         />
       </Routes>
       <Footer />
+      <Suspense fallback={null}>
+        <ChatAssistant />
+      </Suspense>
     </>
   )
 }

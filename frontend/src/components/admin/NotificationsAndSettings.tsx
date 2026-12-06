@@ -1,16 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import {
+  AlertTriangle,
   Activity,
   Bell,
   Briefcase,
   CalendarClock,
+  Clock3,
   Inbox,
   KeyRound,
   LoaderCircle,
+  LogIn,
+  ShieldAlert,
   ShieldCheck,
+  Sun,
   UserPlus,
+  XCircle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import ThemeToggle from '../ThemeToggle'
 import { ADMIN_INPUT_BASE } from './adminInputStyles'
 import {
   createAdminAccount,
@@ -20,9 +27,13 @@ import {
   getAdminNotifications,
   isAdminUnauthorizedError,
   updateAdminAccount,
+  updateAdminLogRetentionHold,
   updateAdminPassword,
   type AdminActivityLog,
+  type AdminActivityLogsData,
   type AdminNotificationsData,
+  type AdminSecurityLog,
+  type AdminLogHoldReason,
   type AdminRole,
   type AdminUser,
 } from '../../services/adminApi'
@@ -253,6 +264,22 @@ export function AdminSettingsSection({
 
   const [accounts, setAccounts] = useState<AdminUser[]>([])
   const [logs, setLogs] = useState<AdminActivityLog[]>([])
+  const [securityLogs, setSecurityLogs] = useState<AdminSecurityLog[]>([])
+  const [logSummary, setLogSummary] =
+    useState<AdminActivityLogsData['summary']>({
+      totalLogs: 0,
+      successfulLoginAttempts: 0,
+      failedLoginAttempts: 0,
+      securityAlerts: 0,
+    })
+  const [retentionPolicy, setRetentionPolicy] =
+    useState<AdminActivityLogsData['retentionPolicy'] | null>(null)
+  const [logWindowDays, setLogWindowDays] = useState<number | undefined>()
+  const [logPage, setLogPage] = useState(1)
+  const [logPageCount, setLogPageCount] = useState(1)
+  const [updatingRetentionId, setUpdatingRetentionId] = useState<string | null>(
+    null,
+  )
   const [newUsername, setNewUsername] = useState('')
   const [newAccountPassword, setNewAccountPassword] = useState('')
   const [newRole, setNewRole] = useState<AdminRole>('hr_manager')
@@ -262,19 +289,6 @@ export function AdminSettingsSection({
     let active = true
     const timer = window.setTimeout(() => {
       if (canManageAdmins) {
-        void getAdminActivityLogs()
-          .then((res) => {
-            if (active) setLogs(res)
-          })
-          .catch((err) => {
-            if (!active) return
-            if (isAdminUnauthorizedError(err)) {
-              onUnauthorized()
-              return
-            }
-            toast.error(getAdminErrorMessage(err))
-          })
-
         void getAdminAccounts()
           .then((res) => {
             if (active) setAccounts(res)
@@ -295,6 +309,41 @@ export function AdminSettingsSection({
       window.clearTimeout(timer)
     }
   }, [canManageAdmins, onUnauthorized, refreshNonce])
+
+  useEffect(() => {
+    let active = true
+    const timer = window.setTimeout(() => {
+      if (!canManageAdmins) return
+      void getAdminActivityLogs(logWindowDays, logPage)
+        .then((res) => {
+          if (!active) return
+          setLogs(res.logs)
+          setSecurityLogs(res.securityLogs)
+          setLogSummary(res.summary)
+          setRetentionPolicy(res.retentionPolicy)
+          setLogPageCount(
+            Math.max(
+              1,
+              Math.ceil(res.totalActivityLogs / res.pageSize),
+              Math.ceil(res.totalSecurityLogs / res.pageSize),
+            ),
+          )
+        })
+        .catch((err) => {
+          if (!active) return
+          if (isAdminUnauthorizedError(err)) {
+            onUnauthorized()
+            return
+          }
+          toast.error(getAdminErrorMessage(err))
+        })
+    }, 0)
+
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [canManageAdmins, logPage, logWindowDays, onUnauthorized, refreshNonce])
 
   const handlePasswordSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -380,8 +429,86 @@ export function AdminSettingsSection({
     }
   }
 
+  const handleUpdateLogRetention = async (
+    type: 'activity' | 'security',
+    id: string,
+    reason: AdminLogHoldReason | '',
+  ) => {
+    const key = `${type}:${id}`
+    setUpdatingRetentionId(key)
+    try {
+      const updated = await updateAdminLogRetentionHold(
+        type,
+        id,
+        Boolean(reason),
+        reason || undefined,
+      )
+      if (type === 'activity' && 'action' in updated) {
+        setLogs((previous) =>
+          previous.map((log) => (log._id === id ? updated : log)),
+        )
+      } else if (type === 'security' && 'eventType' in updated) {
+        setSecurityLogs((previous) =>
+          previous.map((log) => (log._id === id ? updated : log)),
+        )
+      }
+      toast.success(
+        reason ? 'Log placed on retention hold.' : 'Log retention hold released.',
+      )
+    } catch (err) {
+      if (isAdminUnauthorizedError(err)) {
+        onUnauthorized()
+        return
+      }
+      toast.error(getAdminErrorMessage(err))
+    } finally {
+      setUpdatingRetentionId(null)
+    }
+  }
+
+  const logMetrics = [
+    { label: 'Total Logs', value: logSummary.totalLogs, Icon: Activity },
+    {
+      label: 'Successful Logins',
+      value: logSummary.successfulLoginAttempts,
+      Icon: LogIn,
+    },
+    {
+      label: 'Failed Logins',
+      value: logSummary.failedLoginAttempts,
+      Icon: XCircle,
+    },
+    {
+      label: 'Security Alerts',
+      value: logSummary.securityAlerts,
+      Icon: AlertTriangle,
+    },
+  ]
+  const defaultVisibleDays = retentionPolicy?.dashboardVisibleDays ?? 30
+  const selectedLogWindow = logWindowDays ?? defaultVisibleDays
+  const logWindowOptions = [
+    ...new Set([
+      defaultVisibleDays,
+      retentionPolicy?.securityLogDays ?? 180,
+    ]),
+  ].sort((a, b) => a - b)
+
   return (
     <div className="space-y-6 text-xs">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#0d1c36]">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+          <Sun size={16} className="text-amber-500" />
+          Appearance
+        </h2>
+        <p className="mt-2 text-slate-500 dark:text-slate-400">
+          Choose the theme used across the website and admin dashboard. Light
+          mode is the default.
+        </p>
+        <div className="mt-4 max-w-lg">
+          <ThemeToggle variant="segmented" />
+        </div>
+      </div>
+
       <div className="grid gap-6 md:grid-cols-2">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#0d1c36]">
           <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -550,39 +677,262 @@ export function AdminSettingsSection({
       )}
 
       {canManageAdmins && (
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#0d1c36]">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-            <Activity size={16} className="text-blue-600 dark:text-sky-400" />
-            Security &amp; Admin Activity Logs
-          </h3>
-          {logs.length === 0 ? (
-            <p className="py-4 text-center text-slate-400">
-              Activity logs will appear here as actions occur.
-            </p>
-          ) : (
-            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-              {logs.map((log) => (
-                <div
-                  key={log._id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/5"
-                >
-                  <div>
-                    <span className="mr-2 rounded-md bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-sky-300">
-                      {log.action}
-                    </span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-100">
-                      {log.summary}
-                    </span>
-                  </div>
-                  <span className="text-[10.5px] text-slate-400">
-                    @{log.actorUsername} ·{' '}
-                    {new Date(log.createdAt).toLocaleString()}
-                  </span>
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#0d1c36]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                <ShieldAlert size={16} className="text-blue-600 dark:text-sky-400" />
+                Security &amp; Admin Activity Logs
+              </h3>
+              <p className="mt-1 max-w-3xl text-slate-500 dark:text-slate-400">
+                Recent activity logs are displayed for {defaultVisibleDays} days.
+                Required security and audit records are retained securely
+                according to the applicable retention policy.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 font-semibold text-slate-600 dark:text-slate-300">
+              Log window
+              <select
+                value={selectedLogWindow}
+                onChange={(event) => {
+                  setLogPage(1)
+                  setLogWindowDays(Number(event.currentTarget.value))
+                }}
+                className={`rounded-lg px-2.5 py-1.5 ${ADMIN_INPUT_BASE}`}
+              >
+                {logWindowOptions.map((days) => (
+                  <option key={days} value={days}>
+                    {days === defaultVisibleDays
+                      ? `Recent ${days} days`
+                      : `Security archive · ${days} days`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {logMetrics.map(({ label, value, Icon }) => (
+              <div
+                key={label}
+                className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5"
+              >
+                <p className="flex items-center gap-1.5 font-semibold text-slate-500 dark:text-slate-400">
+                  <Icon size={13} className="text-blue-600 dark:text-sky-400" />
+                  {label}
+                </p>
+                <p className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
+                  {value}
+                </p>
+              </div>
+            ))}
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
+              <p className="flex items-center gap-1.5 font-semibold text-slate-500 dark:text-slate-400">
+                <Clock3 size={13} className="text-blue-600 dark:text-sky-400" />
+                Log Retention Period
+              </p>
+              <p className="mt-1 text-sm font-extrabold text-slate-900 dark:text-white">
+                {retentionPolicy?.adminActivityDays ?? 30} /{' '}
+                {retentionPolicy?.securityLogDays ?? 180} days
+              </p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                Admin activity / security
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 space-y-5">
+            <section>
+              <h4 className="mb-2 font-bold text-slate-800 dark:text-slate-100">
+                Security Logs
+              </h4>
+              {securityLogs.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 px-3 py-4 text-center text-slate-400 dark:bg-white/5">
+                  No security events in this log window.
+                </p>
+              ) : (
+                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                  {securityLogs.map((log) => (
+                    <div
+                      key={log._id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                              log.severity === 'info'
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200'
+                            }`}
+                          >
+                            {log.eventType.replaceAll('_', ' ')}
+                          </span>
+                          {log.retentionExempt && (
+                            <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                              {log.retentionHoldReason === 'legal_hold'
+                                ? 'Legal hold'
+                                : 'Investigation hold'}
+                            </span>
+                          )}
+                          {!log.retentionClassified && (
+                            <span className="text-[10px] text-amber-700 dark:text-amber-300">
+                              Legacy retention review pending
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 font-semibold text-slate-800 dark:text-slate-100">
+                          {log.summary}
+                        </p>
+                        <p className="mt-0.5 text-[10.5px] text-slate-400">
+                          {log.actorUsername
+                            ? `@${log.actorUsername}`
+                            : 'Unattributed attempt'}{' '}
+                          · {new Date(log.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <select
+                        aria-label={`Retention hold for security log ${log._id}`}
+                        value={
+                          log.retentionExempt
+                            ? log.retentionHoldReason || ''
+                            : ''
+                        }
+                        disabled={updatingRetentionId === `security:${log._id}`}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value
+                          if (
+                            value === '' ||
+                            value === 'legal_hold' ||
+                            value === 'security_investigation'
+                          ) {
+                            void handleUpdateLogRetention(
+                              'security',
+                              log._id,
+                              value,
+                            )
+                          }
+                        }}
+                        className={`max-w-full rounded-lg px-2 py-1 ${ADMIN_INPUT_BASE}`}
+                      >
+                        <option value="">Routine retention</option>
+                        <option value="legal_hold">Legal hold</option>
+                        <option value="security_investigation">
+                          Investigation hold
+                        </option>
+                      </select>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
+            </section>
+
+            <section>
+              <h4 className="mb-2 font-bold text-slate-800 dark:text-slate-100">
+                Recent Admin Activities
+              </h4>
+              {logs.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 px-3 py-4 text-center text-slate-400 dark:bg-white/5">
+                  No admin activities in this log window.
+                </p>
+              ) : (
+                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                  {logs.map((log) => (
+                    <div
+                      key={log._id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-sky-300">
+                            {log.action}
+                          </span>
+                          {log.retentionExempt && (
+                            <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                              {log.retentionHoldReason === 'legal_hold'
+                                ? 'Legal hold'
+                                : 'Investigation hold'}
+                            </span>
+                          )}
+                          {!log.retentionClassified && (
+                            <span className="text-[10px] text-amber-700 dark:text-amber-300">
+                              Legacy retention review pending
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 font-semibold text-slate-800 dark:text-slate-100">
+                          {log.summary}
+                        </p>
+                        <p className="mt-0.5 text-[10.5px] text-slate-400">
+                          @{log.actorUsername} ·{' '}
+                          {new Date(log.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <select
+                        aria-label={`Retention hold for admin activity log ${log._id}`}
+                        value={
+                          log.retentionExempt
+                            ? log.retentionHoldReason || ''
+                            : ''
+                        }
+                        disabled={updatingRetentionId === `activity:${log._id}`}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value
+                          if (
+                            value === '' ||
+                            value === 'legal_hold' ||
+                            value === 'security_investigation'
+                          ) {
+                            void handleUpdateLogRetention(
+                              'activity',
+                              log._id,
+                              value,
+                            )
+                          }
+                        }}
+                        className={`max-w-full rounded-lg px-2 py-1 ${ADMIN_INPUT_BASE}`}
+                      >
+                        <option value="">Routine retention</option>
+                        <option value="legal_hold">Legal hold</option>
+                        <option value="security_investigation">
+                          Investigation hold
+                        </option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {logPageCount > 1 && (
+            <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-white/10">
+              <span className="text-slate-500 dark:text-slate-400">
+                Page {logPage} of {logPageCount}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={logPage <= 1}
+                  onClick={() => setLogPage((page) => Math.max(1, page - 1))}
+                  className="rounded-lg border border-slate-200 px-3 py-1 font-semibold disabled:opacity-40 dark:border-white/15"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={logPage >= logPageCount}
+                  onClick={() =>
+                    setLogPage((page) => Math.min(logPageCount, page + 1))
+                  }
+                  className="rounded-lg border border-slate-200 px-3 py-1 font-semibold disabled:opacity-40 dark:border-white/15"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   )

@@ -176,6 +176,10 @@ export const sendChatMessages = async (
   }
 }
 
+export const clearChatConversation = async (sessionId: string): Promise<void> => {
+  await api.delete(`/api/chat/conversations/${encodeURIComponent(sessionId)}`)
+}
+
 export const getWebsiteVisitorCount = async (): Promise<WebsiteVisitorCount> => {
   const { data } = await api.get<WebsiteVisitorCountResponse>(
     '/api/website-visitors',

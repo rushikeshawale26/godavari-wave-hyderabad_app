@@ -126,6 +126,16 @@ export default function Footer() {
     setPolicyOpen(true)
   }, [])
 
+  useEffect(() => {
+    const handleOpenPrivacyPolicy = () => handleOpenPolicy('privacy')
+    window.addEventListener('godavari:open-privacy-policy', handleOpenPrivacyPolicy)
+    return () =>
+      window.removeEventListener(
+        'godavari:open-privacy-policy',
+        handleOpenPrivacyPolicy,
+      )
+  }, [handleOpenPolicy])
+
   const handleClosePolicy = useCallback(() => {
     setPolicyOpen(false)
   }, [])

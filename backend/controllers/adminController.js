@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 const Admin = require("../models/Admin");
 const AdminActivity = require("../models/AdminActivity");
+const SecurityLog = require("../models/SecurityLog");
 const Enquiry = require("../models/enquiry");
 const ChatConversation = require("../models/ChatConversation");
 const JobApplication = require("../models/JobApplication");
@@ -25,6 +26,13 @@ const {
   csvEscape,
   logAdminActivity,
 } = require("../utils/adminHelpers");
+const { logSecurityEvent } = require("../utils/securityLogs");
+const {
+  adminActivityDays,
+  dashboardVisibleDays,
+  getCutoffDate,
+  securityLogDays,
+} = require("../config/logRetention");
 
 const LEAD_STATUSES = ["new", "pending", "contacted", "converted", "closed"];
 const PRIORITY_LEVELS = ["high", "medium", "low"];
@@ -163,6 +171,7 @@ const adminAuthLogin = async (req, res) => {
       typeof password !== "string" ||
       !password
     ) {
+      await logSecurityEvent("loginFailure");
       return res.status(400).json({
         success: false,
         message: "Username and password are required",
@@ -177,6 +186,7 @@ const adminAuthLogin = async (req, res) => {
       !(await bcrypt.compare(password, admin.passwordHash)) ||
       !ALLOWED_ADMIN_ROLES.includes(admin.role)
     ) {
+      await logSecurityEvent("loginFailure");
       return res.status(401).json({
         success: false,
         message: "Invalid admin username or password",
@@ -184,6 +194,7 @@ const adminAuthLogin = async (req, res) => {
     }
 
     if (!admin.isActive) {
+      await logSecurityEvent("loginBlocked");
       return res.status(403).json({
         success: false,
         message: "This administrator account is inactive",
@@ -213,7 +224,7 @@ const adminAuthLogin = async (req, res) => {
       req.session.username = admin.username;
       req.session.loginTime = new Date().toISOString();
 
-      return req.session.save((saveErr) => {
+      return req.session.save(async (saveErr) => {
         if (saveErr) {
           console.error("Session save failed:", saveErr);
           return res.status(500).json({
@@ -222,6 +233,7 @@ const adminAuthLogin = async (req, res) => {
           });
         }
 
+        await logSecurityEvent("loginSuccess", admin);
         // Clear any legacy persistent cookie if present
         res.clearCookie(ADMIN_COOKIE_NAME, getAdminSessionCookieOptions());
 
@@ -544,14 +556,111 @@ const updateAdminAccount = async (req, res) => {
 const listActivityLogs = async (req, res) => {
   try {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 30));
-    const logs = await AdminActivity.find()
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
+    let page = 1;
+    if (req.query.page !== undefined) {
+      const rawPage = req.query.page;
+      if (
+        typeof rawPage !== "string" ||
+        !/^\d+$/.test(rawPage) ||
+        Number(rawPage) < 1 ||
+        Number(rawPage) > 10000
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "page must be a whole number from 1 to 10000",
+        });
+      }
+      page = Number(rawPage);
+    }
+    let visibleDays = dashboardVisibleDays;
+    if (req.query.days !== undefined) {
+      const rawDays = req.query.days;
+      if (
+        typeof rawDays !== "string" ||
+        !/^\d+$/.test(rawDays) ||
+        Number(rawDays) < 1 ||
+        Number(rawDays) > securityLogDays
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: `days must be a whole number from 1 to ${securityLogDays}`,
+        });
+      }
+      visibleDays = Number(rawDays);
+    }
+
+    const securityCutoff = getCutoffDate(visibleDays);
+    const activityCutoff = securityCutoff;
+    const activityFilter = { createdAt: { $gte: activityCutoff } };
+    const securityFilter = { createdAt: { $gte: securityCutoff } };
+    const [
+      logs,
+      securityLogs,
+      totalActivityLogs,
+      totalSecurityLogs,
+      successfulLoginAttempts,
+      failedLoginAttempts,
+      securityAlerts,
+    ] = await Promise.all([
+      AdminActivity.find(activityFilter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      SecurityLog.find(securityFilter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      AdminActivity.countDocuments(activityFilter),
+      SecurityLog.countDocuments(securityFilter),
+      SecurityLog.countDocuments({
+        ...securityFilter,
+        eventType: "admin_login_success",
+      }),
+      SecurityLog.countDocuments({
+        ...securityFilter,
+        eventType: { $in: ["admin_login_failure", "admin_login_blocked"] },
+      }),
+      SecurityLog.countDocuments({
+        ...securityFilter,
+        severity: { $in: ["warning", "critical"] },
+      }),
+    ]);
+
     return res.status(200).json({
       success: true,
       data: {
-        logs: logs.map((item) => ({ ...item, _id: item._id.toString() })),
+        logs: logs.map((item) => ({
+          ...item,
+          _id: item._id.toString(),
+          retentionExempt: item.retentionExempt === true,
+          retentionClassified: typeof item.retentionExempt === "boolean",
+          retentionHoldReason: item.retentionHoldReason || null,
+        })),
+        securityLogs: securityLogs.map((item) => ({
+          ...item,
+          _id: item._id.toString(),
+          retentionExempt: item.retentionExempt === true,
+          retentionClassified: typeof item.retentionExempt === "boolean",
+          retentionHoldReason: item.retentionHoldReason || null,
+        })),
+        summary: {
+          totalLogs: totalActivityLogs + totalSecurityLogs,
+          successfulLoginAttempts,
+          failedLoginAttempts,
+          securityAlerts,
+        },
+        page,
+        pageSize: limit,
+        totalActivityLogs,
+        totalSecurityLogs,
+        retentionPolicy: {
+          adminActivityDays,
+          securityLogDays,
+          dashboardVisibleDays,
+          visibleDays,
+        },
       },
     });
   } catch (error) {
@@ -559,6 +668,81 @@ const listActivityLogs = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to load admin activity logs",
+    });
+  }
+};
+
+const updateLogRetentionHold = async (req, res) => {
+  try {
+    const { id, type } = req.params;
+    const { held, reason } = req.body || {};
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid log ID" });
+    }
+    if (type !== "activity" && type !== "security") {
+      return res.status(400).json({ success: false, message: "Invalid log type" });
+    }
+    if (typeof held !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "held must be a boolean",
+      });
+    }
+    if (
+      held &&
+      reason !== "legal_hold" &&
+      reason !== "security_investigation"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid retention hold reason is required",
+      });
+    }
+
+    const LogModel = type === "activity" ? AdminActivity : SecurityLog;
+    const log = await LogModel.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          retentionExempt: held,
+          retentionHoldReason: held ? reason : null,
+        },
+      },
+      { returnDocument: "after", runValidators: true }
+    ).lean();
+
+    if (!log) {
+      return res.status(404).json({ success: false, message: "Log not found" });
+    }
+
+    void logAdminActivity({
+      admin: req.admin,
+      action: "admin.log_retention_updated",
+      targetType: `${type}_log`,
+      targetId: log._id,
+      summary: `${held ? "Applied" : "Released"} log retention hold (${held ? reason : "routine retention"})`,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        log: {
+          ...log,
+          _id: log._id.toString(),
+          retentionExempt: log.retentionExempt === true,
+          retentionClassified: typeof log.retentionExempt === "boolean",
+          retentionHoldReason: log.retentionHoldReason || null,
+        },
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Update log retention hold failed:",
+      error.code || "LOG_RETENTION_UPDATE_FAILED"
+    );
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update log retention hold",
     });
   }
 };
@@ -917,7 +1101,12 @@ const getAdminNotifications = async (req, res) => {
             .lean()
         : Promise.resolve([]),
       canViewAdminActivity
-        ? AdminActivity.find().sort({ createdAt: -1 }).limit(12).lean()
+        ? AdminActivity.find({
+            createdAt: { $gte: getCutoffDate(dashboardVisibleDays) },
+          })
+            .sort({ createdAt: -1 })
+            .limit(12)
+            .lean()
         : Promise.resolve([]),
     ]);
 
@@ -937,6 +1126,9 @@ const getAdminNotifications = async (req, res) => {
         adminActivity: recentAdminLogs.map((log) => ({
           ...log,
           _id: log._id.toString(),
+          retentionExempt: log.retentionExempt === true,
+          retentionClassified: typeof log.retentionExempt === "boolean",
+          retentionHoldReason: log.retentionHoldReason || null,
         })),
       },
     });
@@ -1691,6 +1883,7 @@ module.exports = {
   createAdminAccount,
   updateAdminAccount,
   listActivityLogs,
+  updateLogRetentionHold,
   getAdminOverview,
   getAdminNotifications,
   listLeads,
