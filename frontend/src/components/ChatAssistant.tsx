@@ -470,6 +470,16 @@ export default function ChatAssistant() {
   const hasVisibleAssistantError = messages.some(
     (message) => Boolean(message.retryQuestion),
   )
+  const statusText =
+    availability === 'ready'
+      ? 'AI assistant available'
+      : availability === 'fallback'
+        ? 'Verified quick guide available'
+        : availability === 'not-configured'
+          ? 'AI assistant is not configured'
+          : availability === 'error'
+            ? 'Chat service status unavailable'
+            : 'Checking chat availability'
 
   return (
     <div className={`chat-assistant${isOpen ? ' chat-assistant--open' : ''}`}>

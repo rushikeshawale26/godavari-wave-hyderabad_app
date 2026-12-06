@@ -927,8 +927,11 @@ test("application status changes persist independently from candidate email deli
     assert.equal(verified.body.data.starttls, true);
     assert.equal(transportOptions[0].secure, false);
     assert.equal(transportOptions[0].requireTLS, true);
-    assert.equal(transportOptions[0].auth.pass, "abcdefghijklmnop");
-    assert.equal(JSON.stringify(verified.body).includes("abcdefghijklmnop"), false);
+    assert.equal(transportOptions[0].auth.pass, "test-only-smtp-passphrase");
+    assert.equal(
+      JSON.stringify(verified.body).includes("test-only-smtp-passphrase"),
+      false
+    );
     assert.equal(
       JSON.stringify(verified.body).includes("careers@example.test"),
       false
