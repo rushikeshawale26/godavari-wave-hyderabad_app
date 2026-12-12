@@ -11,11 +11,13 @@ import { toast } from 'react-hot-toast'
 import { getApiErrorMessage, submitEnquiry } from '../services/api'
 
 interface ContactEnquiryContentProps {
+  showContactDetails?: boolean
   headingId?: string
   onSubmitted?: () => void
 }
 
 export default function ContactEnquiryContent({
+  showContactDetails = true,
   headingId,
   onSubmitted,
 }: ContactEnquiryContentProps) {
@@ -66,76 +68,78 @@ export default function ContactEnquiryContent({
 
   return (
     <>
-      <aside className="contact-details hidden md:block">
-        <span className="contact-kicker">HYDERABAD BRANCH</span>
-        <h3>We’re here to help move your ideas forward.</h3>
-        <p className="contact-intro">
-          Share a little about your goals and we’ll help you find a good next step.
-        </p>
-        <div className="contact-info-list">
-          <div className="contact-info-item">
-            <span>
-              <MapPin size={19} strokeWidth={1.9} aria-hidden="true" />
-            </span>
-            <div>
-              <strong>Office location</strong>
-              <p>
-                Meenakshi Tech Park, Phase 2, Gachibowli, Hyderabad, Telangana
-                500032
-              </p>
+      {showContactDetails && (
+        <aside className="contact-details hidden md:block">
+          <span className="contact-kicker">HYDERABAD BRANCH</span>
+          <h3>We’re here to help move your ideas forward.</h3>
+          <p className="contact-intro">
+            Share a little about your goals and we’ll help you find a good next step.
+          </p>
+          <div className="contact-info-list">
+            <div className="contact-info-item">
+              <span>
+                <MapPin size={19} strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div>
+                <strong>Office location</strong>
+                <p>
+                  Meenakshi Tech Park, Phase 2, Gachibowli, Hyderabad, Telangana
+                  500032
+                </p>
+              </div>
+            </div>
+            <div className="contact-info-item">
+              <span>
+                <Mail size={19} strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div>
+                <strong>General enquiries</strong>
+                <p>
+                  <a href="mailto:info@godavariwave.com">info@godavariwave.com</a>
+                </p>
+              </div>
+            </div>
+            <div className="contact-info-item">
+              <span>
+                <Mail size={19} strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div>
+                <strong>HR email</strong>
+                <p>
+                  <a href="mailto:hrgodavariwavetech@gmail.com">
+                    hrgodavariwavetech@gmail.com
+                  </a>
+                </p>
+              </div>
+            </div>
+            <div className="contact-info-item">
+              <span>
+                <Phone size={18} strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div>
+                <strong>Phone</strong>
+                <p>
+                  <a href="tel:+917799822121">7799822121</a>
+                </p>
+              </div>
             </div>
           </div>
-          <div className="contact-info-item">
-            <span>
-              <Mail size={19} strokeWidth={1.9} aria-hidden="true" />
-            </span>
-            <div>
-              <strong>General enquiries</strong>
-              <p>
-                <a href="mailto:info@godavariwave.com">info@godavariwave.com</a>
-              </p>
-            </div>
+          <a
+            className="map-link"
+            href="https://www.google.com/maps/search/?api=1&query=Meenakshi%20Tech%20Park%2C%20Phase%202%2C%20Gachibowli%2C%20Hyderabad%2C%20Telangana%20500032"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Explore Hyderabad on the map{' '}
+            <ExternalLink size={16} strokeWidth={1.9} aria-hidden="true" />
+          </a>
+          <div className="contact-decoration" aria-hidden="true">
+            <span />
+            <span />
+            <span />
           </div>
-          <div className="contact-info-item">
-            <span>
-              <Mail size={19} strokeWidth={1.9} aria-hidden="true" />
-            </span>
-            <div>
-              <strong>HR email</strong>
-              <p>
-                <a href="mailto:hrgodavariwavetech@gmail.com">
-                  hrgodavariwavetech@gmail.com
-                </a>
-              </p>
-            </div>
-          </div>
-          <div className="contact-info-item">
-            <span>
-              <Phone size={18} strokeWidth={1.9} aria-hidden="true" />
-            </span>
-            <div>
-              <strong>Phone</strong>
-              <p>
-                <a href="tel:+917799822121">7799822121</a>
-              </p>
-            </div>
-          </div>
-        </div>
-        <a
-          className="map-link"
-          href="https://www.google.com/maps/search/?api=1&query=Meenakshi%20Tech%20Park%2C%20Phase%202%2C%20Gachibowli%2C%20Hyderabad%2C%20Telangana%20500032"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Explore Hyderabad on the map{' '}
-          <ExternalLink size={16} strokeWidth={1.9} aria-hidden="true" />
-        </a>
-        <div className="contact-decoration" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
-      </aside>
+        </aside>
+      )}
       <form
         className="contact-form max-md:w-full max-md:min-w-0"
         onSubmit={handleSubmit}

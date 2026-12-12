@@ -278,7 +278,7 @@ export default function ChatbotSection({
                       <button
                         type="button"
                         onClick={() => openSessionTranscript(convo._id)}
-                        className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100 dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-sky-300"
+                        className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100 dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-white"
                       >
                         View Transcript
                       </button>
