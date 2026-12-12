@@ -37,6 +37,35 @@ import {
   type ApplicationStatus,
 } from '../../services/adminApi'
 
+function ResumeLink({ url }: { url: string }) {
+  let link: URL
+  try {
+    link = new URL(url)
+  } catch {
+    return <span className="text-rose-500">Invalid link</span>
+  }
+  if (!['http:', 'https:'].includes(link.protocol)) {
+    return <span className="text-rose-500">Unsafe link blocked</span>
+  }
+  if (/(^|\.)example\.(com|org|net)\.?$/.test(link.hostname)) {
+    return (
+      <span className="text-amber-700 dark:text-amber-300">
+        Placeholder link — résumé unavailable
+      </span>
+    )
+  }
+  return (
+    <a
+      href={link.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-sky-300"
+    >
+      Open Link <ExternalLink size={12} />
+    </a>
+  )
+}
+
 interface ApplicationsSectionProps {
   onUnauthorized: () => void
   onChanged: () => void
@@ -842,19 +871,8 @@ export default function ApplicationsSection({
                             Download
                           </button>
                         </div>
-                      ) : app.resumeUrl && /^https?:\/\//i.test(app.resumeUrl.trim()) ? (
-                        <a
-                          href={app.resumeUrl.trim()}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-sky-300"
-                        >
-                          Open Link <ExternalLink size={12} />
-                        </a>
                       ) : app.resumeUrl ? (
-                        <span className="text-rose-500 dark:text-rose-300">
-                          Unsafe link blocked
-                        </span>
+                        <ResumeLink url={app.resumeUrl} />
                       ) : (
                         <span className="text-slate-400">Not attached</span>
                       )}

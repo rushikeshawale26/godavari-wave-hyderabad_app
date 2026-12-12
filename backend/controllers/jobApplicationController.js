@@ -18,6 +18,7 @@ const APPLICATION_STATUSES = [
   "selected",
   "rejected",
 ];
+const { contactError } = require("../utils/formValidation");
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ALLOWED_RESUME_EXTENSIONS = new Set([".pdf", ".doc", ".docx"]);
 const ALLOWED_RESUME_MIMES = new Set([
@@ -160,6 +161,11 @@ const submitJobApplication = async (req, res) => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanPhone = phone.trim();
     const cleanPosition = position.trim();
+    const error = contactError(cleanFullName, cleanPhone);
+    if (error) return res.status(400).json({ success: false, message: error });
+    if (!/[\p{L}\p{N}]/u.test(cleanPosition)) {
+      return res.status(400).json({ success: false, message: "Enter a valid position." });
+    }
     const cleanExperience =
       experience === undefined || !experience.trim() ? "Fresher" : experience.trim();
     const cleanEducation = education === undefined ? "" : education.trim();
@@ -195,6 +201,12 @@ const submitJobApplication = async (req, res) => {
         return res.status(400).json({
           success: false,
           message: "Resume / portfolio link must be a valid http:// or https:// URL",
+        });
+      }
+      if (/(^|\.)example\.(com|org|net)\.?$/.test(parsedUrl.hostname)) {
+        return res.status(400).json({
+          success: false,
+          message: "Replace the example link with your resume or portfolio URL, or clear the link and upload a resume.",
         });
       }
     }

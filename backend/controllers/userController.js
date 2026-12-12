@@ -54,6 +54,8 @@ const respondWithError = (res, error, operation) => {
   });
 };
 
+const { isStrongPassword, passwordMessage } = require("../utils/formValidation");
+
 const validateCredentials = ({ email, password }) => {
   if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim())) {
     return "A valid email address is required";
@@ -99,10 +101,10 @@ const registerUser = async (req, res) => {
         .status(400)
         .json({ success: false, message: credentialsError });
     }
-    if (password.length < 8) {
+    if (!isStrongPassword(password)) {
       return res.status(400).json({
         success: false,
-        message: "Password must be at least 8 characters",
+        message: passwordMessage,
       });
     }
 
@@ -266,10 +268,10 @@ const updateUserProfile = async (req, res) => {
     }
 
     if (hasPassword) {
-      if (typeof body.password !== "string" || body.password.length < 8) {
+      if (!isStrongPassword(body.password)) {
         return res.status(400).json({
           success: false,
-          message: "New password must be at least 8 characters",
+            message: passwordMessage,
         });
       }
       if (

@@ -42,7 +42,7 @@ interface ConversationMessage extends ChatMessage {
 
 const HR_EMAIL = 'hrgodavariwavetech@gmail.com'
 const HUMAN_REQUEST_PATTERN =
-  /\b(?:talk|speak|connect|contact|reach).{0,35}\b(?:human|person|someone|hr|support|team)\b|\b(?:human|person|hr|support|team).{0,35}\b(?:help|assist|speak|talk|contact|connect)\b|\b(?:real person|human assistance|human support)\b/i
+  /\b(?:talk|speak|connect|contact|reach).{0,35}\b(?:human|person|someone|hr|support|team)\b|\b(?:human|person|hr|support|team).{0,35}\b(?:help|assist|speak|talk|contact|connect)\b|\b(?:real person|human assistance|human support)\b|(?:व्यक्ति|मानव|टीम).{0,30}(?:बात|मदद|संपर्क|सहायता)|(?:बात|मदद|संपर्क).{0,30}(?:व्यक्ति|मानव|टीम)|(?:వ్యక్తి|మనిషి|టీమ్).{0,30}(?:మాట్లాడ|సహాయ|సంప్రదించ)|(?:మాట్లాడ|సహాయ|సంప్రదించ).{0,30}(?:వ్యక్తి|మనిషి|టీమ్)|(?:व्यक्ती|माणूस|टीम).{0,30}(?:बोल|मदत|संपर्क)|(?:बोल|मदत|संपर्क).{0,30}(?:व्यक्ती|माणूस|टीम)/iu
 
 const QUICK_ACTIONS = [
   {
@@ -69,6 +69,29 @@ const createWelcomeMessage = (): ConversationMessage => ({
     '👋 Hi there! Welcome to Godavari Wave Hyderabad. How can I help you today?',
   createdAt: new Date(),
 })
+
+const getHumanSupportReply = (content: string, hasWhatsApp: boolean) => {
+  const contact =
+    'Godavari Wave Technologies, Hyderabad Branch — [+91 7799822121](tel:+917799822121)'
+  const whatsappSuffix = hasWhatsApp
+    ? '\n\nYou can also use the WhatsApp button below.'
+    : ''
+
+  if (/[\u0c00-\u0c7f]/.test(content)) {
+    return `వ్యాపార విచారణల కోసం ${contact}.${hasWhatsApp ? '\n\nక్రింది WhatsApp బటన్‌ను కూడా ఉపయోగించవచ్చు.' : ` HR సహాయం కోసం ${HR_EMAIL} కు ఇమెయిల్ చేయండి.`}`
+  }
+  if (/[\u0900-\u097f]/.test(content)) {
+    const isMarathi = /(?:माझा|माझी|माझे|माझ्या|आहे|तुम्ही|व्यक्ती|माणूस)/.test(
+      content,
+    )
+    return isMarathi
+      ? `व्यवसायाच्या चौकशीसाठी ${contact}.${hasWhatsApp ? '\n\nखालील WhatsApp बटणही वापरू शकता.' : ` HR मदतीसाठी ${HR_EMAIL} वर email करा.`}`
+      : `व्यावसायिक पूछताछ के लिए ${contact}.${hasWhatsApp ? '\n\nनीचे दिए WhatsApp बटन का भी उपयोग कर सकते हैं।' : ` HR सहायता के लिए ${HR_EMAIL} पर email करें।`}`
+  }
+  return hasWhatsApp
+    ? `For business enquiries, contact ${contact}.${whatsappSuffix}`
+    : `For business enquiries, contact ${contact}. For HR support, email ${HR_EMAIL}.`
+}
 
 const CHAT_SESSION_STORAGE_KEY = 'godavari-wave-chat-session-id'
 
@@ -104,6 +127,7 @@ const formatTime = (date: Date) =>
   }).format(date)
 
 const safeMarkdownUrl = (value: string): string | null => {
+  if (value.trim() === 'tel:+917799822121') return value.trim()
   try {
     const parsed = new URL(value)
     return ['https:', 'http:', 'mailto:'].includes(parsed.protocol)
@@ -398,9 +422,7 @@ export default function ChatAssistant() {
       const assistantMessage: ConversationMessage = {
         id: `assistant-${++messageSequence.current}`,
         role: 'assistant',
-        content: whatsappNumber
-          ? 'Would you like to connect with our HR / Support Team on WhatsApp?'
-          : `Our WhatsApp number is not configured yet. You can contact HR at ${HR_EMAIL} or call our Hyderabad office at 7799822121.`,
+        content: getHumanSupportReply(content, Boolean(whatsappNumber)),
         createdAt: new Date(),
         needsHumanSupport: true,
         supportQuestion: content,

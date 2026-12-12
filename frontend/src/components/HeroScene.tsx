@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import HeroGlobeFallback from './HeroGlobeFallback'
+import GlobeBranchLabels from './GlobeBranchLabels'
 
 let webGLSupport: boolean | undefined
 function checkWebGLSupport(): boolean {
@@ -126,13 +127,10 @@ export default function HeroScene() {
       </Suspense>
       {!hasRenderedScene && (
         <div className="hero-globe-loading" aria-hidden="true">
-          <HeroGlobeFallback showHqLabel={false} />
+          <HeroGlobeFallback showLabels={false} />
         </div>
       )}
-      <div ref={hqLabelRef} className="globe-hq-badge" aria-hidden="true">
-        <span className="hq-dot" />
-        <span className="hq-text">Hyderabad · HQ</span>
-      </div>
+      <GlobeBranchLabels hqRef={hqLabelRef} />
     </div>
   )
 }

@@ -337,10 +337,12 @@ function GlobeInner({
         .copy(hqLabelPosition)
         .applyMatrix4(group.matrixWorld)
         .project(state.camera)
-      const labelX = projectedHqLabelPosition.x * state.size.width * 0.5
-      const labelY =
-        (-projectedHqLabelPosition.y * 0.5 + 0.5 - 0.32) *
-        state.size.height
+      // Keep the moving HQ badge between the upper and lower branch cards.
+      const { width, height } = state.size
+      const limitX = Math.max(0, width / 2 - 72)
+      const labelX = THREE.MathUtils.clamp(projectedHqLabelPosition.x * width / 2, -limitX, limitX)
+      const bottom = THREE.MathUtils.clamp(0.5 - projectedHqLabelPosition.y / 2, 0.35, 0.64)
+      const labelY = (bottom - 0.32) * height
       hqLabelRef.current.style.transform =
         `translate3d(${labelX}px, ${labelY}px, 0) translate(-50%, -100%)`
     }

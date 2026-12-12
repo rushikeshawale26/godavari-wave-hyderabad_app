@@ -17,9 +17,11 @@ import {
   XCircle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { isStrongPassword, passwordHint } from '../../formValidation'
 import ThemeToggle from '../ThemeToggle'
 import { ADMIN_INPUT_BASE } from './adminInputStyles'
 import {
+  canViewActivityLog,
   createAdminAccount,
   getAdminAccounts,
   getAdminActivityLogs,
@@ -256,30 +258,9 @@ export function AdminSettingsSection({
   const [confirmPassword, setConfirmPassword] = useState('')
   const [updatingPassword, setUpdatingPassword] = useState(false)
 
-  const canManageAdmins =
-    adminUser.role === 'admin' ||
-    adminUser.role === 'super_admin' ||
-    adminUser.permissions.includes('*') ||
-    adminUser.permissions.includes('admins:manage')
+  const canManageAdmins = canViewActivityLog(adminUser)
 
   const [accounts, setAccounts] = useState<AdminUser[]>([])
-  const [logs, setLogs] = useState<AdminActivityLog[]>([])
-  const [securityLogs, setSecurityLogs] = useState<AdminSecurityLog[]>([])
-  const [logSummary, setLogSummary] =
-    useState<AdminActivityLogsData['summary']>({
-      totalLogs: 0,
-      successfulLoginAttempts: 0,
-      failedLoginAttempts: 0,
-      securityAlerts: 0,
-    })
-  const [retentionPolicy, setRetentionPolicy] =
-    useState<AdminActivityLogsData['retentionPolicy'] | null>(null)
-  const [logWindowDays, setLogWindowDays] = useState<number | undefined>()
-  const [logPage, setLogPage] = useState(1)
-  const [logPageCount, setLogPageCount] = useState(1)
-  const [updatingRetentionId, setUpdatingRetentionId] = useState<string | null>(
-    null,
-  )
   const [newUsername, setNewUsername] = useState('')
   const [newAccountPassword, setNewAccountPassword] = useState('')
   const [newRole, setNewRole] = useState<AdminRole>('hr_manager')
@@ -310,46 +291,11 @@ export function AdminSettingsSection({
     }
   }, [canManageAdmins, onUnauthorized, refreshNonce])
 
-  useEffect(() => {
-    let active = true
-    const timer = window.setTimeout(() => {
-      if (!canManageAdmins) return
-      void getAdminActivityLogs(logWindowDays, logPage)
-        .then((res) => {
-          if (!active) return
-          setLogs(res.logs)
-          setSecurityLogs(res.securityLogs)
-          setLogSummary(res.summary)
-          setRetentionPolicy(res.retentionPolicy)
-          setLogPageCount(
-            Math.max(
-              1,
-              Math.ceil(res.totalActivityLogs / res.pageSize),
-              Math.ceil(res.totalSecurityLogs / res.pageSize),
-            ),
-          )
-        })
-        .catch((err) => {
-          if (!active) return
-          if (isAdminUnauthorizedError(err)) {
-            onUnauthorized()
-            return
-          }
-          toast.error(getAdminErrorMessage(err))
-        })
-    }, 0)
-
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-    }
-  }, [canManageAdmins, logPage, logWindowDays, onUnauthorized, refreshNonce])
-
   const handlePasswordSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (updatingPassword) return
-    if (!currentPassword || newPassword.length < 8) {
-      toast.error('Enter your current password and a new password (8+ chars).')
+    if (!isStrongPassword(newPassword)) {
+      toast.error(passwordHint)
       return
     }
     if (newPassword !== confirmPassword) {
@@ -378,6 +324,14 @@ export function AdminSettingsSection({
   const handleCreateAccount = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (creatingAccount) return
+    if (newUsername.trim().length < 3) {
+      toast.error('Enter a username with at least 3 characters.')
+      return
+    }
+    if (!isStrongPassword(newAccountPassword)) {
+      toast.error(passwordHint)
+      return
+    }
 
     const defaultPermsByRole: Record<AdminRole, string[]> = {
       admin: ['*'],
@@ -428,70 +382,6 @@ export function AdminSettingsSection({
       toast.error(getAdminErrorMessage(err))
     }
   }
-
-  const handleUpdateLogRetention = async (
-    type: 'activity' | 'security',
-    id: string,
-    reason: AdminLogHoldReason | '',
-  ) => {
-    const key = `${type}:${id}`
-    setUpdatingRetentionId(key)
-    try {
-      const updated = await updateAdminLogRetentionHold(
-        type,
-        id,
-        Boolean(reason),
-        reason || undefined,
-      )
-      if (type === 'activity' && 'action' in updated) {
-        setLogs((previous) =>
-          previous.map((log) => (log._id === id ? updated : log)),
-        )
-      } else if (type === 'security' && 'eventType' in updated) {
-        setSecurityLogs((previous) =>
-          previous.map((log) => (log._id === id ? updated : log)),
-        )
-      }
-      toast.success(
-        reason ? 'Log placed on retention hold.' : 'Log retention hold released.',
-      )
-    } catch (err) {
-      if (isAdminUnauthorizedError(err)) {
-        onUnauthorized()
-        return
-      }
-      toast.error(getAdminErrorMessage(err))
-    } finally {
-      setUpdatingRetentionId(null)
-    }
-  }
-
-  const logMetrics = [
-    { label: 'Total Logs', value: logSummary.totalLogs, Icon: Activity },
-    {
-      label: 'Successful Logins',
-      value: logSummary.successfulLoginAttempts,
-      Icon: LogIn,
-    },
-    {
-      label: 'Failed Logins',
-      value: logSummary.failedLoginAttempts,
-      Icon: XCircle,
-    },
-    {
-      label: 'Security Alerts',
-      value: logSummary.securityAlerts,
-      Icon: AlertTriangle,
-    },
-  ]
-  const defaultVisibleDays = retentionPolicy?.dashboardVisibleDays ?? 30
-  const selectedLogWindow = logWindowDays ?? defaultVisibleDays
-  const logWindowOptions = [
-    ...new Set([
-      defaultVisibleDays,
-      retentionPolicy?.securityLogDays ?? 180,
-    ]),
-  ].sort((a, b) => a - b)
 
   return (
     <div className="space-y-6 text-xs">
@@ -565,6 +455,7 @@ export function AdminSettingsSection({
             <input
               type="password"
               value={currentPassword}
+              required
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="Current password"
               autoComplete="current-password"
@@ -573,13 +464,16 @@ export function AdminSettingsSection({
             <input
               type="password"
               value={newPassword}
+              required
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="New password (min 8 chars)"
+              placeholder="New password"
               autoComplete="new-password"
               className={`w-full rounded-xl px-3 py-2 font-medium ${ADMIN_INPUT_BASE}`}
             />
+            <p className="text-slate-600 dark:text-slate-300">{passwordHint}</p>
             <input
               type="password"
+              required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Confirm new password"
@@ -608,6 +502,7 @@ export function AdminSettingsSection({
               <input
                 required
                 minLength={3}
+                maxLength={80}
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
                 placeholder="Username (e.g. hr_hyderabad)"
@@ -619,9 +514,11 @@ export function AdminSettingsSection({
                 type="password"
                 value={newAccountPassword}
                 onChange={(e) => setNewAccountPassword(e.target.value)}
-                placeholder="Password (min 8 chars)"
+                placeholder="Password"
+                autoComplete="new-password"
                 className={`w-full rounded-xl px-3 py-2 font-medium ${ADMIN_INPUT_BASE}`}
               />
+              <p className="text-slate-600 dark:text-slate-300">{passwordHint}</p>
               <select
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value as AdminRole)}
@@ -677,7 +574,147 @@ export function AdminSettingsSection({
       )}
 
       {canManageAdmins && (
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#0d1c36]">
+        <ActivityLogSection onUnauthorized={onUnauthorized} refreshNonce={refreshNonce} />
+      )}
+    </div>
+  )
+}
+
+export function ActivityLogSection({
+  onUnauthorized,
+  refreshNonce,
+}: {
+  onUnauthorized: () => void
+  refreshNonce: number
+}) {
+  const [logs, setLogs] = useState<AdminActivityLog[]>([])
+  const [securityLogs, setSecurityLogs] = useState<AdminSecurityLog[]>([])
+  const [logSummary, setLogSummary] =
+    useState<AdminActivityLogsData['summary']>({
+      totalLogs: 0,
+      successfulLoginAttempts: 0,
+      failedLoginAttempts: 0,
+      securityAlerts: 0,
+    })
+  const [retentionPolicy, setRetentionPolicy] =
+    useState<AdminActivityLogsData['retentionPolicy'] | null>(null)
+  const [logWindowDays, setLogWindowDays] = useState<number | undefined>()
+  const [logPage, setLogPage] = useState(1)
+  const [logPageCount, setLogPageCount] = useState(1)
+  const [updatingRetentionId, setUpdatingRetentionId] = useState<string | null>(
+    null,
+  )
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    const timer = window.setTimeout(() => {
+      setLoading(true)
+      setError('')
+      void getAdminActivityLogs(logWindowDays, logPage)
+        .then((res) => {
+          if (!active) return
+          setLogs(res.logs)
+          setSecurityLogs(res.securityLogs)
+          setLogSummary(res.summary)
+          setRetentionPolicy(res.retentionPolicy)
+          setLogPageCount(
+            Math.max(
+              1,
+              Math.ceil(res.totalActivityLogs / res.pageSize),
+              Math.ceil(res.totalSecurityLogs / res.pageSize),
+            ),
+          )
+        })
+        .catch((err) => {
+          if (!active) return
+          if (isAdminUnauthorizedError(err)) {
+            onUnauthorized()
+            return
+          }
+          setError(getAdminErrorMessage(err))
+        })
+        .finally(() => {
+          if (active) setLoading(false)
+        })
+    }, 0)
+
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [logPage, logWindowDays, onUnauthorized, refreshNonce])
+
+  const handleUpdateLogRetention = async (
+    type: 'activity' | 'security',
+    id: string,
+    reason: AdminLogHoldReason | '',
+  ) => {
+    const key = `${type}:${id}`
+    setUpdatingRetentionId(key)
+    try {
+      const updated = await updateAdminLogRetentionHold(
+        type,
+        id,
+        Boolean(reason),
+        reason || undefined,
+      )
+      if (type === 'activity' && 'action' in updated) {
+        setLogs((previous) =>
+          previous.map((log) => (log._id === id ? updated : log)),
+        )
+      } else if (type === 'security' && 'eventType' in updated) {
+        setSecurityLogs((previous) =>
+          previous.map((log) => (log._id === id ? updated : log)),
+        )
+      }
+      toast.success(
+        reason ? 'Log placed on retention hold.' : 'Log retention hold released.',
+      )
+    } catch (err) {
+      if (isAdminUnauthorizedError(err)) {
+        onUnauthorized()
+        return
+      }
+      toast.error(getAdminErrorMessage(err))
+    } finally {
+      setUpdatingRetentionId(null)
+    }
+  }
+
+  const logMetrics = [
+    { label: 'Total Logs', value: logSummary.totalLogs, Icon: Activity },
+    {
+      label: 'Successful Logins',
+      value: logSummary.successfulLoginAttempts,
+      Icon: LogIn,
+    },
+    {
+      label: 'Failed Logins',
+      value: logSummary.failedLoginAttempts,
+      Icon: XCircle,
+    },
+    {
+      label: 'Security Alerts',
+      value: logSummary.securityAlerts,
+      Icon: AlertTriangle,
+    },
+  ]
+  const defaultVisibleDays = retentionPolicy?.dashboardVisibleDays ?? 30
+  const selectedLogWindow = logWindowDays ?? defaultVisibleDays
+  const logWindowOptions = [
+    ...new Set([
+      defaultVisibleDays,
+      retentionPolicy?.securityLogDays ?? 180,
+    ]),
+  ].sort((a, b) => a - b)
+
+  if (loading) return <p role="status" className="text-sm">Loading activity logs…</p>
+  if (error) return <p role="alert" className="text-sm text-rose-500">{error}</p>
+
+  return (
+        <section className="text-xs rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#0d1c36]">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -933,7 +970,5 @@ export function AdminSettingsSection({
             </div>
           )}
         </section>
-      )}
-    </div>
   )
 }

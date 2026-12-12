@@ -59,11 +59,12 @@ import {
 import LeadDetailModal from '../components/admin/LeadDetailModal'
 import {
   AdminNotificationsSection,
+  ActivityLogSection,
   AdminSettingsSection,
 } from '../components/admin/NotificationsAndSettings'
 import {
   exportAdminApplicationsCsv,
-  exportAdminLeadsCsv,
+  exportAdminLeadsExcel,
   getAdminErrorMessage,
   getAdminLeadDetail,
   getAdminLeads,
@@ -74,6 +75,7 @@ import {
   logoutAdmin,
   triggerBlobDownload,
   updateAdminLead,
+  canViewActivityLog,
   type AdminLead,
   type AdminOverviewData,
   type AdminUser,
@@ -92,6 +94,7 @@ type AdminSection =
   | 'content'
   | 'analytics'
   | 'notifications'
+  | 'activity-log'
   | 'settings'
 
 const SIDEBAR_ITEMS: {
@@ -109,6 +112,7 @@ const SIDEBAR_ITEMS: {
   { id: 'content', label: 'Website Content', icon: Globe },
   { id: 'analytics', label: 'Analytics & Reports', icon: BarChart3 },
   { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'activity-log', label: 'Activity Log', icon: Activity },
   { id: 'settings', label: 'Admin Settings', icon: Settings },
 ]
 
@@ -156,7 +160,7 @@ export default function AdminLeadsPage() {
   const [sortOrder, setSortOrder] = useState<'latest' | 'oldest' | 'followup'>(
     'latest',
   )
-  const [exportingCsv, setExportingCsv] = useState(false)
+  const [exportingExcel, setExportingExcel] = useState(false)
 
   // Selected lead detail modal
   const [selectedLead, setSelectedLead] = useState<AdminLead | null>(null)
@@ -389,11 +393,11 @@ export default function AdminLeadsPage() {
     }
   }
 
-  const handleExportLeadsCsv = async () => {
-    if (exportingCsv) return
-    setExportingCsv(true)
+  const handleExportLeadsExcel = async () => {
+    if (exportingExcel) return
+    setExportingExcel(true)
     try {
-      const blob = await exportAdminLeadsCsv({
+      const blob = await exportAdminLeadsExcel({
         q: searchQuery,
         status: effectiveStatusFilter,
         service: serviceFilter,
@@ -404,9 +408,9 @@ export default function AdminLeadsPage() {
       })
       triggerBlobDownload(
         blob,
-        `godavari-wave-leads-${new Date().toISOString().slice(0, 10)}.csv`,
+        `godavari-wave-leads-${new Date().toISOString().slice(0, 10)}.xlsx`,
       )
-      toast.success('Filtered leads exported to CSV.')
+      toast.success('Filtered leads exported to Excel.')
     } catch (err) {
       if (isAdminUnauthorizedError(err)) {
         handleUnauthorized()
@@ -414,7 +418,7 @@ export default function AdminLeadsPage() {
       }
       toast.error(getAdminErrorMessage(err))
     } finally {
-      setExportingCsv(false)
+      setExportingExcel(false)
     }
   }
 
@@ -477,6 +481,7 @@ export default function AdminLeadsPage() {
   }
 
   const summary = overview?.summary
+  const showActivityLog = canViewActivityLog(adminUser)
   const alertCount =
     (summary?.newEnquiries || 0) +
     (summary?.newApplications || 0) +
@@ -543,6 +548,7 @@ export default function AdminLeadsPage() {
           aria-label="Admin sidebar"
         >
           {SIDEBAR_ITEMS.map((item) => {
+            if (item.id === 'activity-log' && !showActivityLog) return null
             const Icon = item.icon
             const active = activeSection === item.id
             const badgeCount =
@@ -608,11 +614,14 @@ export default function AdminLeadsPage() {
             type="button"
             onClick={handleLogout}
             title="Logout"
-            className={`flex w-full items-center ${
+            className={`admin-logout-button group flex w-full items-center ${
               sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
             } rounded-xl bg-rose-500/20 py-2 text-xs font-bold text-white transition hover:bg-rose-600`}
           >
-            <LogOut size={15} />
+            <LogOut
+              size={15}
+              className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+            />
             {!sidebarCollapsed && <span>Logout</span>}
           </button>
         </div>
@@ -758,9 +767,12 @@ export default function AdminLeadsPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700 dark:bg-white/15 dark:hover:bg-rose-600"
+              className="admin-logout-button group inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700 dark:bg-white/15 dark:hover:bg-rose-600"
             >
-              <LogOut size={14} />
+              <LogOut
+                size={14}
+                className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+              />
               <span className="hidden sm:inline">Logout</span>
             </button>
           </div>
@@ -989,16 +1001,16 @@ export default function AdminLeadsPage() {
 
                   <button
                     type="button"
-                    onClick={handleExportLeadsCsv}
-                    disabled={exportingCsv || leadsTotal === 0}
+                    onClick={handleExportLeadsExcel}
+                    disabled={exportingExcel || leadsTotal === 0}
                     className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#164e8a] to-[#2563eb] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:brightness-110 disabled:opacity-50"
                   >
-                    {exportingCsv ? (
+                    {exportingExcel ? (
                       <LoaderCircle size={14} className="animate-spin" />
                     ) : (
                       <Download size={14} />
                     )}
-                    Export Filtered CSV
+                    Export Filtered Excel
                   </button>
                 </div>
 
@@ -1353,11 +1365,11 @@ export default function AdminLeadsPage() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={handleExportLeadsCsv}
+                    onClick={handleExportLeadsExcel}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700"
                   >
                     <FileSpreadsheet size={14} />
-                    Export Leads CSV
+                    Export Leads Excel
                   </button>
                   <button
                     type="button"
@@ -1407,6 +1419,13 @@ export default function AdminLeadsPage() {
               onUnauthorized={handleUnauthorized}
               onNavigateSection={(sec) => handleSectionSelect(sec)}
               onInspectLead={handleOpenLeadById}
+              refreshNonce={refreshNonce}
+            />
+          )}
+
+          {activeSection === 'activity-log' && showActivityLog && (
+            <ActivityLogSection
+              onUnauthorized={handleUnauthorized}
               refreshNonce={refreshNonce}
             />
           )}

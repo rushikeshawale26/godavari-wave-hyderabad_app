@@ -7,6 +7,7 @@ const { after, before, beforeEach, test } = require("node:test");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const nodemailer = require("nodemailer");
+const ExcelJS = require("exceljs");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 
 process.env.NODE_ENV = "test";
@@ -29,6 +30,7 @@ const JobOpening = require("../models/JobOpening");
 const SiteContent = require("../models/SiteContent");
 const User = require("../models/user");
 const WebsiteVisitor = require("../models/WebsiteVisitor");
+const { buildVerifiedFallbackReply } = require("../controllers/chatController");
 
 let memoryServer;
 let appServer;
@@ -129,7 +131,7 @@ const branchPayload = (overrides = {}) => ({
 const applicationPayload = (resumeFile) => ({
   fullName: "QA Applicant",
   email: "applicant@example.test",
-  phone: "+91 8000000001",
+  phone: "8000000001",
   position: "Software Engineer",
   experience: "2 years",
   resumeFile,
@@ -203,7 +205,7 @@ test("health and enquiry routes report database and validation status", async ()
       body: {
         name: "QA Visitor",
         email: "visitor@example.test",
-        phone: "+91 8000000002",
+        phone: "8000000002",
         subject: "Website enquiry",
         message: "Please contact me about your services.",
       },
@@ -364,6 +366,200 @@ test("expired and inactive jobs are excluded from public listings and chatbot re
   assert.ok(!chat.body.data.reply.includes("Expired Secret Role"));
 });
 
+test("chatbot answers common customer questions from context in supported languages", () => {
+  const typoQuestion = "I need a webiste for my shop.";
+  const typoMessages = [{ role: "user", content: typoQuestion }];
+  const typoReply = buildVerifiedFallbackReply(typoQuestion, [], typoMessages);
+  assert.match(typoReply.reply, /responsive websites.*payment integrations/i);
+  assert.match(typoReply.reply, /features/i);
+  assert.match(typoReply.reply, /tel:\+917799822121/);
+
+  const pricingMessages = [
+    { role: "user", content: "We need an online store for local retailers." },
+    { role: "assistant", content: "What features will it need?" },
+    { role: "user", content: "How much would that cost?" },
+  ];
+  const pricingReply = buildVerifiedFallbackReply(
+    pricingMessages[2].content,
+    [],
+    pricingMessages
+  );
+  assert.match(pricingReply.reply, /payment|e-commerce|website/i);
+  assert.match(pricingReply.reply, /no standard pricing or delivery timeline/i);
+  assert.match(pricingReply.reply, /tel:\+917799822121/);
+
+  const userQuestions = [
+    {
+      question: "Can you build an Android app for appointment booking?",
+      expected: /Android and cross-platform mobile applications/,
+    },
+    {
+      question: "Can you host my website and maintain it?",
+      expected: /cloud hosting, IT support, maintenance/i,
+    },
+    {
+      question: "Can you add payment integrations to my shop?",
+      expected: /payment integrations/i,
+    },
+    {
+      question: "How long does an Android app take?",
+      expected: /no standard pricing or delivery timeline/i,
+    },
+    {
+      question: "मुझे अपनी दुकान के लिए वेबसाइट चाहिए",
+      expected: /हम responsive websites/,
+    },
+    {
+      question: "నాకు వెబ్‌సైట్ కావాలి",
+      expected: /మేము responsive websites/,
+    },
+    {
+      question: "माझ्या व्यवसायासाठी वेबसाइट हवी आहे",
+      expected: /आम्ही responsive websites/,
+    },
+  ];
+
+  for (const { question, expected } of userQuestions) {
+    const messages = [{ role: "user", content: question }];
+    const reply = buildVerifiedFallbackReply(question, [], messages).reply;
+    assert.match(reply, expected, `Unexpected reply for: ${question}`);
+    assert.match(reply, /tel:\+917799822121/);
+    assert.doesNotMatch(reply, /7799822744|7799 822 811|81216 72244|8688 883 323/);
+  }
+});
+
+test("AI replies retain conversation context and expose only the approved phone number", async () => {
+  const previousApiKey = process.env.OPENAI_API_KEY;
+  const previousWhatsAppNumber = process.env.HR_WHATSAPP_NUMBER;
+  const originalFetch = global.fetch;
+  const apiKey = "test-openai-key-that-must-not-leak";
+  let capturedRequest;
+  let mockReply =
+    "For a quote, call +91 88888 11111 and we can discuss it.";
+
+  process.env.OPENAI_API_KEY = apiKey;
+  process.env.HR_WHATSAPP_NUMBER = "+91 88888 11111";
+  global.fetch = async (_url, options) => {
+    capturedRequest = {
+      headers: options.headers,
+      body: JSON.parse(options.body),
+    };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: mockReply,
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    const messages = [
+      { role: "user", content: "We need an online store for local retailers." },
+      { role: "assistant", content: "What features will it need?" },
+      { role: "user", content: "Vendor accounts and inventory sync. Please quote." },
+    ];
+    const chat = await readJson(
+      await request("/api/chat", {
+        method: "POST",
+        body: { messages, sessionId: "chat-context-session-1234" },
+      })
+    );
+    assert.equal(chat.status, 200);
+    assert.equal(chat.body.data.source, "ai");
+    assert.match(chat.body.data.reply, /tel:\+917799822121/);
+    assert.doesNotMatch(chat.body.data.reply, /88888|7799822744|7799 822 811/);
+    assert.deepEqual(
+      capturedRequest.body.messages.slice(1).map(({ role, content }) => ({
+        role,
+        content,
+      })),
+      messages
+    );
+    assert.match(capturedRequest.body.messages[0].content, /payment integrations/i);
+    assert.ok(capturedRequest.headers.Authorization.endsWith(apiKey));
+
+    const status = await readJson(await request("/api/chat/status"));
+    assert.equal(status.body.data.configured, true);
+    assert.equal(status.body.data.whatsappNumber, null);
+    assert.ok(!JSON.stringify(status.body).includes(apiKey));
+
+    mockReply = "A website costs $500 and takes 2 weeks.";
+    const estimate = await readJson(
+      await request("/api/chat", {
+        method: "POST",
+        body: {
+          messages: [
+            {
+              role: "user",
+              content: "How much would a website cost and how long will it take?",
+            },
+          ],
+        },
+      })
+    );
+    assert.equal(estimate.status, 200);
+    assert.equal(estimate.body.data.isFallback, true);
+    assert.doesNotMatch(estimate.body.data.reply, /\$500|2 weeks/);
+    assert.match(estimate.body.data.reply, /no standard pricing or delivery timeline/i);
+  } finally {
+    global.fetch = originalFetch;
+    if (previousApiKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousApiKey;
+    if (previousWhatsAppNumber === undefined) {
+      delete process.env.HR_WHATSAPP_NUMBER;
+    } else {
+      process.env.HR_WHATSAPP_NUMBER = previousWhatsAppNumber;
+    }
+  }
+});
+
+test("chatbot falls back to a scoped answer when the AI provider errors", async () => {
+  const previousApiKey = process.env.OPENAI_API_KEY;
+  const originalFetch = global.fetch;
+  process.env.OPENAI_API_KEY = "test-openai-key";
+  global.fetch = async () => ({
+    ok: false,
+    status: 503,
+    json: async () => ({
+      error: { type: "service_unavailable", message: "provider unavailable" },
+    }),
+  });
+
+  try {
+    const response = await readJson(
+      await request("/api/chat", {
+        method: "POST",
+        body: {
+          messages: [
+            {
+              role: "user",
+              content: "How much would a website for my shop cost?",
+            },
+          ],
+        },
+      })
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.body.data.isFallback, true);
+    assert.match(
+      response.body.data.reply,
+      /websites.*no standard pricing or delivery timeline/i
+    );
+    assert.match(response.body.data.reply, /tel:\+917799822121/);
+  } finally {
+    global.fetch = originalFetch;
+    if (previousApiKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousApiKey;
+  }
+});
+
 test("chat history clearing removes only the addressed visitor conversation", async () => {
   const sessionId = "chat-clear-session-1234";
   await ChatConversation.create([
@@ -409,7 +605,7 @@ test("admin sessions enforce domain permissions and validate assigned permission
       token: actorToken,
       body: {
         username: "limited-manager",
-        password: "qa-password-123",
+        password: "QA-password-123",
         role: "sales_manager",
         permissions: ["leads:manage"],
       },
@@ -418,7 +614,7 @@ test("admin sessions enforce domain permissions and validate assigned permission
   assert.equal(created.status, 201);
   assert.deepEqual(created.body.data.admin.permissions, ["leads:manage"]);
   const managerId = created.body.data.admin._id;
-  const managerToken = await loginAdmin("limited-manager", "qa-password-123");
+  const managerToken = await loginAdmin("limited-manager", "QA-password-123");
 
   const updatePermissions = await readJson(
     await request(`/api/admin/accounts/${managerId}`, {
@@ -449,7 +645,7 @@ test("admin sessions enforce domain permissions and validate assigned permission
       token: actorToken,
       body: {
         username: "invalid-manager",
-        password: "qa-password-123",
+        password: "QA-password-123",
         role: "hr_manager",
         permissions: ["admins:root"],
       },
@@ -518,6 +714,56 @@ test("admin sessions enforce domain permissions and validate assigned permission
   assert.equal(notifications.body.data.newApplications.length, 0);
   assert.equal(notifications.body.data.adminActivity.length, 0);
   assert.ok(actor);
+});
+
+test("filtered lead export returns a formatted Excel workbook", async () => {
+  const { token } = await createAdmin();
+  await Enquiry.create({
+    name: "Excel Export Lead",
+    email: "excel-lead@example.test",
+    phone: "+91 08001234567",
+    company: "Godavari Client",
+    subject: "Website Development",
+    message: "Needs a professional company website.",
+    status: "new",
+    priority: "high",
+    assignedTo: "Sales Team",
+    followUpDate: new Date("2030-07-15T12:00:00.000Z"),
+  });
+  await Enquiry.create({
+    name: "Filtered Out Lead",
+    email: "filtered-out@example.test",
+    phone: "+91 8000000000",
+    subject: "Mobile Application",
+    message: "This lead should not appear in the export.",
+    status: "new",
+  });
+
+  const response = await request(
+    "/api/admin/leads/export?status=new&service=Website%20Development&sort=oldest",
+    { token }
+  );
+  assert.equal(response.status, 200);
+  assert.match(
+    response.headers.get("content-type"),
+    /application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet/
+  );
+  assert.match(response.headers.get("content-disposition"), /\.xlsx/);
+
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(Buffer.from(await response.arrayBuffer()));
+  const worksheet = workbook.getWorksheet("Leads");
+  assert.ok(worksheet);
+  assert.equal(worksheet.getCell("A1").value, "Godavari Wave Technologies | Lead Report");
+  assert.match(worksheet.getCell("A2").value, /Status: new/);
+  assert.match(worksheet.getCell("A2").value, /Service: Website Development/);
+  assert.equal(worksheet.getCell("B4").value, "Customer Name");
+  assert.equal(worksheet.getCell("B5").value, "Excel Export Lead");
+  assert.equal(worksheet.getCell("D5").value, "+91 08001234567");
+  assert.equal(worksheet.getCell("M5").value, "Needs a professional company website.");
+  assert.equal(worksheet.rowCount, 5);
+  assert.equal(worksheet.getCell("B4").fill.fgColor.argb, "FF1D5FA8");
+  assert.equal(worksheet.views[0].ySplit, 4);
 });
 
 test("admin login accepts valid credentials and rejects invalid credentials", async () => {
@@ -981,6 +1227,13 @@ test("application status changes persist independently from candidate email deli
     assert.equal(resendDelivery.messageId, "email_test_id");
     assert.equal(resendRequest.url, "https://api.resend.com/emails");
     assert.equal(resendRequest.options.method, "POST");
+    const shortlistedEmail = JSON.parse(resendRequest.options.body);
+    assert.match(shortlistedEmail.subject, /Software Engineer/);
+    assert.match(shortlistedEmail.html, /Shortlisted position:/);
+    assert.match(shortlistedEmail.html, /Software Engineer/);
+    assert.match(shortlistedEmail.text, /Shortlisted position: Software Engineer/);
+    assert.doesNotMatch(shortlistedEmail.html, />Online</);
+    assert.doesNotMatch(shortlistedEmail.text, /Mode: Online/);
     assert.equal(
       resendRequest.options.headers.Authorization,
       "Bearer test-resend-key"

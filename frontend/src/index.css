@@ -176,6 +176,20 @@ button {
   color: inherit;
 }
 
+/* Only blue actions get white lettering. Preserve currentColor for icons and borders. */
+@media (forced-colors: none) {
+  :is(button, a, [role="button"], input[type="submit"]):is(
+    .button--primary,
+    .bg-blue-500,
+    .bg-blue-600,
+    .bg-blue-700,
+    [class~="from-[#164e8a]"]
+  ),
+  button:has(> .from-blue-600.to-sky-600) > .relative.flex {
+    -webkit-text-fill-color: #fff;
+  }
+}
+
 a {
   color: inherit;
   text-decoration: none;

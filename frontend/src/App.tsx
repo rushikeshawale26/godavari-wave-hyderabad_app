@@ -1013,7 +1013,7 @@ function Hero({ heroContent }: { heroContent?: PublicSiteContent['hero'] }) {
             className="hero-proof"
             variants={reducedMotion ? undefined : itemVariants}
           >
-            <div className="proof-item !gap-1.5 whitespace-nowrap rounded-xl border border-[#164E8A]/20 bg-[#F7FAFD]/95 px-2.5 py-[3px] shadow-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-[#2563EB]/45 hover:bg-white hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+            <div className="hero-branch-badge proof-item !gap-1.5 whitespace-nowrap rounded-xl border border-[#164E8A]/20 bg-[#F7FAFD]/95 px-2.5 py-[3px] shadow-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-[#2563EB]/45 hover:bg-white hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0">
               <span className="grid h-4 w-4 shrink-0 place-items-center text-[#14B8A6]">
                 <Icon name="pin" size={16} />
               </span>
@@ -1525,23 +1525,8 @@ function Leadership({ onOpenCareers }: { onOpenCareers: () => void }) {
   )
 }
 
-const ENQUIRY_POPUP_SESSION_KEY = 'gwt_enquiry_popup_dismissed'
-
-function markEnquiryPopupDismissed() {
-  try {
-    window.sessionStorage.setItem(ENQUIRY_POPUP_SESSION_KEY, '1')
-  } catch {
-    // Ignore storage access errors in restricted browsing contexts.
-  }
-}
-
-function isEnquiryPopupDismissed() {
-  try {
-    return window.sessionStorage.getItem(ENQUIRY_POPUP_SESSION_KEY) === '1'
-  } catch {
-    return false
-  }
-}
+// Keep dismissal across client-side navigation, but reset it on page reload.
+let enquiryPopupDismissed = false
 
 function Contact({ onSubmitted }: { onSubmitted?: () => void }) {
   return (
@@ -1577,12 +1562,12 @@ function HomePage({ onOpenCareers }: { onOpenCareers: () => void }) {
   }, [])
 
   useEffect(() => {
-    if (pathname !== '/' || isEnquiryPopupDismissed()) {
+    if (pathname !== '/' || enquiryPopupDismissed) {
       return
     }
 
     const timer = window.setTimeout(() => {
-      if (!isEnquiryPopupDismissed()) {
+      if (!enquiryPopupDismissed) {
         setEnquiryPopupOpen(true)
       }
     }, 2000)
@@ -1593,12 +1578,12 @@ function HomePage({ onOpenCareers }: { onOpenCareers: () => void }) {
   }, [pathname])
 
   const handleCloseEnquiryPopup = useCallback(() => {
-    markEnquiryPopupDismissed()
+    enquiryPopupDismissed = true
     setEnquiryPopupOpen(false)
   }, [])
 
   const handleEnquirySubmitted = useCallback(() => {
-    markEnquiryPopupDismissed()
+    enquiryPopupDismissed = true
   }, [])
 
   return (

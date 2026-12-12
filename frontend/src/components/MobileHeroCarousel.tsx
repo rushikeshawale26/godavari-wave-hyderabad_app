@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { Swiper, SwiperSlide } from 'swiper/react'
 import { A11y, Autoplay, Pagination } from 'swiper/modules'
 import type { Swiper as SwiperInstance } from 'swiper'
+import HeroGlobeFallback from './HeroGlobeFallback'
 import { useReducedMotion } from 'motion/react'
 import { ArrowRight, Globe2, Layers3, MapPin, Phone } from 'lucide-react'
 import type { PublicSiteContent } from '../services/api'
@@ -228,6 +229,7 @@ const MobileHeroCarousel = memo(function MobileHeroCarousel({
             <span>Global Solutions</span>
           </div>
         </div>
+        {isActive && <HeroGlobeFallback className="mobile-branch-globe" />}
       </div>
     </section>
   )

@@ -60,7 +60,7 @@ export default function AdminLogin({
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#07162c] via-[#0b2447] to-[#0f3566] px-4 py-10 text-slate-900 flex flex-col items-center justify-center">
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-[26rem]">
         <div className="mb-6 flex items-center justify-between">
           <Link
             to="/"
@@ -83,10 +83,6 @@ export default function AdminLogin({
             <h1 className="text-xl font-bold tracking-tight text-white">
               Admin Leads Portal
             </h1>
-            <p className="mt-1 text-xs leading-relaxed text-sky-100/85">
-              Sign in with your administrator credentials to view enquiries,
-              chatbot logs, and lead analytics.
-            </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4 px-7 py-6" noValidate>

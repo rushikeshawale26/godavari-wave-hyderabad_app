@@ -4,7 +4,7 @@ export const api = axios.create({
   baseURL:
     import.meta.env.VITE_API_URL ||
     import.meta.env.VITE_API_BASE_URL ||
-    'https://godavari-wave-api.onrender.com',
+    (import.meta.env.DEV ? '' : 'https://godavari-wave-hyderabad-app.onrender.com'),
   headers: { 'Content-Type': 'application/json' },
   timeout: 15000,
 })
@@ -42,7 +42,7 @@ export interface EnquiryPayload {
   name: string
   email: string
   phone: string
-  company: string
+  company?: string
   subject: string
   message: string
 }

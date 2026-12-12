@@ -4,7 +4,7 @@ const adminHttp = axios.create({
   baseURL:
     import.meta.env.VITE_API_URL ||
     import.meta.env.VITE_API_BASE_URL ||
-    'https://godavari-wave-api.onrender.com',
+    (import.meta.env.DEV ? '' : 'https://godavari-wave-api.onrender.com'),
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true,
   timeout: 15000,
@@ -538,7 +538,7 @@ export const getAdminLeads = async (
   return data.data
 }
 
-export const exportAdminLeadsCsv = async (
+export const exportAdminLeadsExcel = async (
   params: LeadsFilterParams,
 ): Promise<Blob> => {
   const queryParams: Record<string, string> = {}
@@ -956,6 +956,15 @@ export const updateAdminAccount = async (
     payload,
   )
   return data.data.admin
+}
+
+export function canViewActivityLog(adminUser: AdminUser) {
+  return (
+    adminUser.role === 'admin' ||
+    adminUser.role === 'super_admin' ||
+    adminUser.permissions.includes('*') ||
+    adminUser.permissions.includes('admins:manage')
+  )
 }
 
 export const getAdminActivityLogs = async (

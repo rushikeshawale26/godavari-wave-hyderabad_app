@@ -1,13 +1,14 @@
 import { memo } from 'react'
+import GlobeBranchLabels from './GlobeBranchLabels'
 
 interface HeroGlobeFallbackProps {
   className?: string
-  showHqLabel?: boolean
+  showLabels?: boolean
 }
 
 export const HeroGlobeFallback = memo(function HeroGlobeFallback({
   className = '',
-  showHqLabel = true,
+  showLabels = true,
 }: HeroGlobeFallbackProps) {
   return (
     <div
@@ -257,12 +258,7 @@ export const HeroGlobeFallback = memo(function HeroGlobeFallback({
         <circle cx="380" cy="235" r="2.2" fill="#2563eb" opacity="0.6" />
       </svg>
 
-      {showHqLabel && (
-        <div className="fallback-badge fallback-badge--hq">
-          <span className="badge-pulse-dot" />
-          <strong>Hyderabad · HQ</strong>
-        </div>
-      )}
+      {showLabels && <GlobeBranchLabels />}
     </div>
   )
 })

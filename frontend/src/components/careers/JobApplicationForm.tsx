@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { ArrowRight, CheckCircle2, FileUp, LoaderCircle } from 'lucide-react'
+import { validateContactForm } from '../../formValidation'
 import toast from 'react-hot-toast'
 import {
   getApiErrorMessage,
@@ -73,16 +74,7 @@ export default function JobApplicationForm({
     const form = event.currentTarget
     const values = new FormData(form)
     const phone = String(values.get('phone') ?? '').trim()
-    const phoneInput = form.querySelector<HTMLInputElement>('[name="phone"]')
-    if (phoneInput) {
-      const digitCount = phone.replace(/\D/g, '').length
-      phoneInput.setCustomValidity(
-        digitCount < 7 || digitCount > 15
-          ? 'Enter a phone number with 7 to 15 digits.'
-          : '',
-      )
-    }
-    if (!form.reportValidity()) return
+    if (!validateContactForm(form)) return
 
     submissionLock.current = true
     setSubmitting(true)
@@ -163,6 +155,7 @@ export default function JobApplicationForm({
         </div>
       ) : (
         <form
+          noValidate
           onSubmit={handleSubmit}
           className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5"
         >
@@ -183,6 +176,7 @@ export default function JobApplicationForm({
                 name="email"
                 type="email"
                 autoComplete="email"
+                maxLength={160}
                 required
                 className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
@@ -193,10 +187,9 @@ export default function JobApplicationForm({
                 name="phone"
                 type="tel"
                 autoComplete="tel"
-                inputMode="tel"
+                inputMode="numeric"
+                placeholder="10-digit mobile number"
                 required
-                maxLength={24}
-                onInput={(event) => event.currentTarget.setCustomValidity('')}
                 className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
             </label>

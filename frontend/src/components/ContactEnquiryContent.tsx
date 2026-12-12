@@ -7,6 +7,7 @@ import {
   MapPin,
   Phone,
 } from 'lucide-react'
+import { validateContactForm } from '../formValidation'
 import { toast } from 'react-hot-toast'
 import { getApiErrorMessage, submitEnquiry } from '../services/api'
 
@@ -32,10 +33,7 @@ export default function ContactEnquiryContent({
     event.preventDefault()
     if (submissionLock.current) return
     const form = event.currentTarget
-    if (!form.reportValidity()) {
-      toast.error('Please complete the required fields with valid information.')
-      return
-    }
+    if (!validateContactForm(form)) return
 
     const values = new FormData(form)
     submissionLock.current = true
@@ -47,7 +45,6 @@ export default function ContactEnquiryContent({
         name: String(values.get('name') ?? '').trim(),
         email: String(values.get('email') ?? '').trim(),
         phone: String(values.get('phone') ?? '').trim(),
-        company: String(values.get('company') ?? '').trim(),
         subject: String(values.get('subject') ?? '').trim(),
         message: String(values.get('message') ?? '').trim(),
       })
@@ -153,7 +150,7 @@ export default function ContactEnquiryContent({
         </div>
         <div className="form-grid">
           <label>
-            Full name <span>*</span>
+            <span><span aria-hidden="true">*</span>&nbsp;Full name</span>
             <input
               name="name"
               autoComplete="name"
@@ -163,36 +160,39 @@ export default function ContactEnquiryContent({
             />
           </label>
           <label>
-            Email address <span>*</span>
+            <span><span aria-hidden="true">*</span>&nbsp;Email address</span>
             <input
               name="email"
               type="email"
               autoComplete="email"
+              maxLength={160}
               required
               placeholder="you@company.com"
             />
           </label>
-          <label>
-            Phone number <span>*</span>
+          <label className="md:col-span-2">
+            <span><span aria-hidden="true">*</span>&nbsp;Phone number</span>
             <input
               name="phone"
               type="tel"
               autoComplete="tel"
               required
-              placeholder="+91"
-            />
-          </label>
-          <label>
-            Company
-            <input
-              name="company"
-              autoComplete="organization"
-              placeholder="Company name"
+              inputMode="numeric"
+              minLength={10}
+              maxLength={10}
+              pattern="[0-9]{10}"
+              title="Enter exactly 10 digits."
+              placeholder="Enter mobile number"
+              onChange={(event) => {
+                event.currentTarget.value = event.currentTarget.value
+                  .replace(/\D/g, '')
+                  .slice(0, 10)
+              }}
             />
           </label>
         </div>
         <label>
-          Subject <span>*</span>
+          <span><span aria-hidden="true">*</span>&nbsp;Subject</span>
           <input
             name="subject"
             required
@@ -201,7 +201,7 @@ export default function ContactEnquiryContent({
           />
         </label>
         <label>
-          Message <span>*</span>
+          <span><span aria-hidden="true">*</span>&nbsp;Message</span>
           <textarea
             name="message"
             rows={4}

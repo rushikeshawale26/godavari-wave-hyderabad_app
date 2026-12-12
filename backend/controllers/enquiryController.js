@@ -9,6 +9,7 @@ const ENQUIRY_STATUSES = [
   "closed",
   "resolved",
 ];
+const { contactError } = require("../utils/formValidation");
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const isAdmin = (req) => req.user && req.user.role === "admin";
@@ -79,6 +80,14 @@ const submitEnquiry = async (req, res) => {
     const cleanCompany = company ? company.trim() : "";
     const cleanSubject = subject.trim();
     const cleanMessage = message.trim();
+    const error = contactError(cleanName, cleanPhone);
+    if (error) return res.status(400).json({ success: false, message: error });
+    if (![cleanSubject, cleanMessage].every((text) => /[\p{L}\p{N}]/u.test(text))) {
+      return res.status(400).json({
+        success: false,
+        message: "Subject and message must each contain a letter or number.",
+      });
+    }
 
     if (
       cleanName.length > 120 ||

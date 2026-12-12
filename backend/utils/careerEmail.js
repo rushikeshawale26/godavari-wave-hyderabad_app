@@ -27,7 +27,7 @@ const templates = {
   shortlisted: {
     subject: (position) => `Your application has been shortlisted - ${position}`,
     message:
-      "We are pleased to let you know that your application has been shortlisted. Our recruitment team will be in touch with the next steps.",
+      "We are pleased to let you know that your application for the position listed below has been shortlisted. Our recruitment team will be in touch with the next steps.",
     heading: "You’ve been shortlisted",
   },
   interview_scheduled: {
@@ -87,7 +87,7 @@ const getInterviewDetails = (interview = {}) => {
     online: "Online",
     offline: "In person",
     telephonic: "Telephonic",
-  }[interview.mode] || "Online";
+  }[interview.mode] || "";
 
   return [
     ["Date", dateLabel],
@@ -123,6 +123,8 @@ const renderTemplate = ({ application, type, interview }) => {
   const contactPhone = process.env.CAREERS_CONTACT_PHONE || "";
   const companyWebsite = process.env.COMPANY_WEBSITE_URL || "";
   const subject = template.subject(application.position);
+  const positionLabel =
+    type === "shortlisted" ? "Shortlisted position" : "Applied position";
   const interviewDetails = renderInterviewDetails(interview || {});
   const customMessage = interview?.message
     ? `<div style="margin:20px 0;padding:14px 16px;border-left:3px solid #1684c8;background:#f2f7fc;color:#34465d;font-size:13px;line-height:1.7;white-space:pre-line;">${escapeHtml(interview.message)}</div>`
@@ -138,7 +140,7 @@ const renderTemplate = ({ application, type, interview }) => {
   ]
     .filter(Boolean)
     .join(" &nbsp;|&nbsp; ");
-  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#edf2f7;font-family:Arial,Helvetica,sans-serif;color:#203047;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#fff;border-radius:14px;overflow:hidden;"><tr><td align="center" style="padding:26px 24px;background:#102b4e;">${logo}</td></tr><tr><td style="padding:30px 34px 18px;"><p style="margin:0 0 8px;color:#1684c8;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Careers at Godavari Wave</p><h1 style="margin:0 0 20px;color:#142c4d;font-size:24px;line-height:1.3;">${escapeHtml(template.heading)}</h1><p style="margin:0 0 14px;font-size:15px;line-height:1.7;">Dear ${escapeHtml(application.fullName)},</p><p style="margin:0;font-size:14px;line-height:1.8;">${escapeHtml(template.message)}</p><p style="margin:20px 0 0;padding:13px 15px;border-radius:9px;background:#f6f9fc;color:#34465d;font-size:13px;">Applied position: <strong style="color:#142c4d;">${escapeHtml(application.position)}</strong></p>${interviewDetails}${customMessage}<p style="margin:22px 0 0;font-size:14px;line-height:1.8;">If you have any questions, please contact our HR team using the details below.</p><p style="margin:22px 0 0;font-size:14px;line-height:1.7;">Warm regards,<br><strong>Human Resources Department</strong><br>Godavari Wave Technologies Pvt. Ltd.</p></td></tr><tr><td style="padding:18px 34px;background:#f6f9fc;border-top:1px solid #e3eaf2;text-align:center;"><p style="margin:0 0 9px;color:#586b80;font-size:12px;line-height:1.7;">${contactLinks}</p><p style="margin:0;color:#7a899a;font-size:11px;line-height:1.6;">This is an official recruitment communication from Godavari Wave Technologies Pvt. Ltd.<br>Please do not reply with confidential personal or financial information.</p></td></tr></table></td></tr></table></body></html>`;
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#edf2f7;font-family:Arial,Helvetica,sans-serif;color:#203047;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#fff;border-radius:14px;overflow:hidden;"><tr><td align="center" style="padding:26px 24px;background:#102b4e;">${logo}</td></tr><tr><td style="padding:30px 34px 18px;"><p style="margin:0 0 8px;color:#1684c8;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Careers at Godavari Wave</p><h1 style="margin:0 0 20px;color:#142c4d;font-size:24px;line-height:1.3;">${escapeHtml(template.heading)}</h1><p style="margin:0 0 14px;font-size:15px;line-height:1.7;">Dear ${escapeHtml(application.fullName)},</p><p style="margin:0;font-size:14px;line-height:1.8;">${escapeHtml(template.message)}</p><p style="margin:20px 0 0;padding:13px 15px;border-radius:9px;background:#f6f9fc;color:#34465d;font-size:13px;">${escapeHtml(positionLabel)}: <strong style="color:#142c4d;">${escapeHtml(application.position)}</strong></p>${interviewDetails}${customMessage}<p style="margin:22px 0 0;font-size:14px;line-height:1.8;">If you have any questions, please contact our HR team using the details below.</p><p style="margin:22px 0 0;font-size:14px;line-height:1.7;">Warm regards,<br><strong>Human Resources Department</strong><br>Godavari Wave Technologies Pvt. Ltd.</p></td></tr><tr><td style="padding:18px 34px;background:#f6f9fc;border-top:1px solid #e3eaf2;text-align:center;"><p style="margin:0 0 9px;color:#586b80;font-size:12px;line-height:1.7;">${contactLinks}</p><p style="margin:0;color:#7a899a;font-size:11px;line-height:1.6;">This is an official recruitment communication from Godavari Wave Technologies Pvt. Ltd.<br>Please do not reply with confidential personal or financial information.</p></td></tr></table></td></tr></table></body></html>`;
 
   return { subject, html };
 };
@@ -322,7 +324,7 @@ const buildEmailContent = ({ application, type, interview }) => {
   return {
     subject,
     html,
-    text: `Dear ${application.fullName},\n\n${templates[type].message}\n\nApplied position: ${application.position}${interviewText ? `\n\n${interviewText}` : ""}${interview?.message ? `\n\n${interview.message}` : ""}\n\nRegards,\nHuman Resources Department\nGodavari Wave Technologies Pvt. Ltd.`,
+    text: `Dear ${application.fullName},\n\n${templates[type].message}\n\n${type === "shortlisted" ? "Shortlisted position" : "Applied position"}: ${application.position}${interviewText ? `\n\n${interviewText}` : ""}${interview?.message ? `\n\n${interview.message}` : ""}\n\nRegards,\nHuman Resources Department\nGodavari Wave Technologies Pvt. Ltd.`,
   };
 };
 

@@ -18,7 +18,7 @@ const {
   getAdminOverview,
   getAdminNotifications,
   listLeads,
-  exportLeadsCsv,
+  exportLeadsExcel,
   getLeadById,
   updateLead,
   addLeadNote,
@@ -123,7 +123,7 @@ router.get(
 
 // Leads Management
 router.get("/leads", requireAdminPermission("leads:manage"), listLeads);
-router.get("/leads/export", requireAdminPermission("leads:manage"), exportLeadsCsv);
+router.get("/leads/export", requireAdminPermission("leads:manage"), exportLeadsExcel);
 router.get("/leads/:id", requireAdminPermission("leads:manage"), getLeadById);
 router.patch("/leads/:id", requireAdminPermission("leads:manage"), updateLead);
 router.post("/leads/:id/notes", requireAdminPermission("leads:manage"), addLeadNote);

@@ -1,4 +1,5 @@
 const bcrypt = require("bcryptjs");
+const ExcelJS = require("exceljs");
 const mongoose = require("mongoose");
 const Admin = require("../models/Admin");
 const AdminActivity = require("../models/AdminActivity");
@@ -23,7 +24,6 @@ const {
 const {
   escapeRegex,
   formatDateKey,
-  csvEscape,
   logAdminActivity,
 } = require("../utils/adminHelpers");
 const { logSecurityEvent } = require("../utils/securityLogs");
@@ -293,19 +293,19 @@ const getAdminSession = (req, res) =>
     },
   });
 
+const { isStrongPassword, passwordMessage } = require("../utils/formValidation");
+
 const changeAdminPassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body || {};
     if (
       typeof currentPassword !== "string" ||
       !currentPassword ||
-      typeof newPassword !== "string" ||
-      newPassword.length < 8
+      !isStrongPassword(newPassword)
     ) {
       return res.status(400).json({
         success: false,
-        message:
-          "Current password and a new password (at least 8 characters) are required",
+        message: "Enter your current password. " + passwordMessage,
       });
     }
 
@@ -369,10 +369,10 @@ const createAdminAccount = async (req, res) => {
         message: "Username must be between 3 and 80 characters",
       });
     }
-    if (typeof password !== "string" || password.length < 8) {
+    if (!isStrongPassword(password)) {
       return res.status(400).json({
         success: false,
-        message: "Password must be at least 8 characters",
+        message: passwordMessage,
       });
     }
 
@@ -1188,14 +1188,25 @@ const listLeads = async (req, res) => {
   }
 };
 
-const exportLeadsCsv = async (req, res) => {
+const exportLeadsExcel = async (req, res) => {
   try {
     const filter = buildLeadQuery(req.query);
     const sortParam =
-      req.query.sort === "oldest" ? { createdAt: 1 } : { createdAt: -1 };
+      req.query.sort === "oldest"
+        ? { createdAt: 1 }
+        : req.query.sort === "followup"
+          ? { followUpDate: 1, createdAt: -1 }
+          : { createdAt: -1 };
     const leads = await Enquiry.find(filter).sort(sortParam).lean();
 
-    const header = [
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "Godavari Wave Technologies";
+    workbook.subject = "Filtered lead report";
+    workbook.created = new Date();
+    const worksheet = workbook.addWorksheet("Leads", {
+      views: [{ state: "frozen", ySplit: 4, showGridLines: false }],
+    });
+    const headers = [
       "ID",
       "Customer Name",
       "Email",
@@ -1210,41 +1221,135 @@ const exportLeadsCsv = async (req, res) => {
       "Submitted At",
       "Message",
     ];
+    const columnWidths = [26, 24, 32, 18, 24, 26, 22, 16, 14, 22, 18, 22, 52];
+    worksheet.columns = headers.map((_, index) => ({
+      key: `column${index}`,
+      width: columnWidths[index],
+    }));
+    worksheet.properties.defaultRowHeight = 20;
+    worksheet.pageSetup = {
+      orientation: "landscape",
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      paperSize: 9,
+    };
 
-    const rows = leads.map((lead) => [
-      lead._id.toString(),
-      lead.name,
-      lead.email,
-      lead.phone,
-      lead.company || "",
-      lead.subject,
-      lead.source || "Website Contact Form",
-      normalizeLeadStatus(lead.status),
-      normalizeLeadPriority(lead),
-      lead.assignedTo || "",
-      lead.followUpDate
-        ? new Date(lead.followUpDate).toISOString().slice(0, 10)
+    worksheet.mergeCells(1, 1, 1, headers.length);
+    const title = worksheet.getCell(1, 1);
+    title.value = "Godavari Wave Technologies | Lead Report";
+    title.font = { name: "Aptos Display", size: 18, bold: true, color: { argb: "FFFFFFFF" } };
+    title.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF123B65" } };
+    title.alignment = { vertical: "middle" };
+    worksheet.getRow(1).height = 34;
+
+    const appliedFilters = [
+      req.query.q ? `Search: ${String(req.query.q).trim()}` : "",
+      req.query.status && req.query.status !== "all"
+        ? `Status: ${String(req.query.status)}`
         : "",
-      lead.createdAt ? new Date(lead.createdAt).toISOString() : "",
-      lead.message,
-    ]);
+      req.query.service && req.query.service !== "all"
+        ? `Service: ${String(req.query.service)}`
+        : "",
+      req.query.priority && req.query.priority !== "all"
+        ? `Priority: ${String(req.query.priority)}`
+        : "",
+      req.query.dateFrom ? `From: ${String(req.query.dateFrom)}` : "",
+      req.query.dateTo ? `To: ${String(req.query.dateTo)}` : "",
+    ].filter(Boolean);
+    const exportedAt = new Intl.DateTimeFormat("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Kolkata",
+    }).format(new Date());
+    worksheet.mergeCells(2, 1, 2, headers.length);
+    const summary = worksheet.getCell(2, 1);
+    summary.value = `Exported ${exportedAt} | ${appliedFilters.length ? appliedFilters.join(" | ") : "No filters applied"} | ${leads.length} lead${leads.length === 1 ? "" : "s"}`;
+    summary.font = { name: "Aptos", size: 10, color: { argb: "FF52647A" } };
+    summary.alignment = { vertical: "middle", wrapText: true };
+    worksheet.getRow(2).height = 25;
 
-    const csvContent = [header, ...rows]
-      .map((row) => row.map(csvEscape).join(","))
-      .join("\r\n");
+    const headerRow = worksheet.getRow(4);
+    headerRow.values = headers;
+    headerRow.height = 24;
+    headerRow.eachCell((cell) => {
+      cell.font = { name: "Aptos", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1D5FA8" } };
+      cell.alignment = { vertical: "middle", horizontal: "left", wrapText: true };
+      cell.border = { bottom: { style: "medium", color: { argb: "FF0B1F3A" } } };
+    });
+    worksheet.autoFilter = {
+      from: "A4",
+      to: "M4",
+    };
+
+    const statusStyles = {
+      new: { fill: "FFDBEAFE", font: "FF1D4ED8" },
+      pending: { fill: "FFFEF3C7", font: "FF92400E" },
+      contacted: { fill: "FFE0F2FE", font: "FF075985" },
+      converted: { fill: "FFDCFCE7", font: "FF166534" },
+      closed: { fill: "FFF1F5F9", font: "FF475569" },
+    };
+    const priorityStyles = {
+      high: { fill: "FFFEE2E2", font: "FFB91C1C" },
+      medium: { fill: "FFFEF3C7", font: "FF92400E" },
+      low: { fill: "FFDCFCE7", font: "FF166534" },
+    };
+    for (const [index, lead] of leads.entries()) {
+      const row = worksheet.addRow([
+        lead._id.toString(),
+        lead.name || "",
+        lead.email || "",
+        lead.phone || "",
+        lead.company || "",
+        lead.subject || "",
+        lead.source || "Website Contact Form",
+        normalizeLeadStatus(lead.status),
+        normalizeLeadPriority(lead),
+        lead.assignedTo || "",
+        lead.followUpDate ? new Date(lead.followUpDate) : null,
+        lead.createdAt ? new Date(lead.createdAt) : null,
+        lead.message || "",
+      ]);
+      row.height = Math.min(90, Math.max(30, Math.ceil(String(lead.message || "").length / 70) * 18));
+      row.eachCell((cell, columnNumber) => {
+        cell.font = { name: "Aptos", size: 10, color: { argb: "FF26384A" } };
+        cell.alignment = { vertical: "top", wrapText: true };
+        cell.border = { bottom: { style: "thin", color: { argb: "FFE2E8F0" } } };
+        if (index % 2 === 1) {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAFD" } };
+        }
+        if (columnNumber === 11 && cell.value) cell.numFmt = "dd mmm yyyy";
+        if (columnNumber === 12 && cell.value) cell.numFmt = "dd mmm yyyy, hh:mm";
+        if (columnNumber === 8) {
+          const style = statusStyles[cell.value] || statusStyles.closed;
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: style.fill } };
+          cell.font = { name: "Aptos", size: 10, bold: true, color: { argb: style.font } };
+        }
+        if (columnNumber === 9) {
+          const style = priorityStyles[cell.value] || priorityStyles.medium;
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: style.fill } };
+          cell.font = { name: "Aptos", size: 10, bold: true, color: { argb: style.font } };
+        }
+      });
+    }
 
     const fileStamp = formatDateKey(new Date());
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="godavari-wave-leads-${fileStamp}.csv"`
+      `attachment; filename="godavari-wave-leads-${fileStamp}.xlsx"`
     );
-    return res.status(200).send(`\uFEFF${csvContent}`);
+    const buffer = await workbook.xlsx.writeBuffer();
+    return res.status(200).send(Buffer.from(buffer));
   } catch (error) {
-    console.error("Export leads CSV failed:", error);
+    console.error("Export leads Excel workbook failed:", error);
     return res.status(500).json({
       success: false,
-      message: "Unable to export leads CSV",
+      message: "Unable to export leads workbook",
     });
   }
 };
@@ -1887,7 +1992,7 @@ module.exports = {
   getAdminOverview,
   getAdminNotifications,
   listLeads,
-  exportLeadsCsv,
+  exportLeadsExcel,
   getLeadById,
   updateLead,
   addLeadNote,
