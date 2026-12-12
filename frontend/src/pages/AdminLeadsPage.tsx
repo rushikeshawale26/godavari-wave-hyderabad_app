@@ -562,10 +562,10 @@ export default function AdminLeadsPage() {
                 onClick={() => handleSectionSelect(item.id)}
                 className={`relative flex w-full items-center ${
                   sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } gap-2.5 rounded-xl py-2.5 text-left text-xs font-semibold transition-all duration-150 active:scale-[0.99] ${
+                } gap-2.5 rounded-xl py-2.5 text-left text-xs font-semibold text-white transition-all duration-150 active:scale-[0.99] ${
                   active
-                    ? 'text-white'
-                    : 'text-sky-100/80 hover:translate-x-0.5 hover:bg-white/10 hover:text-white'
+                    ? ''
+                    : 'hover:translate-x-0.5 hover:bg-white/10'
                 }`}
               >
                 {active && (
@@ -610,7 +610,7 @@ export default function AdminLeadsPage() {
             title="Logout"
             className={`flex w-full items-center ${
               sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-            } rounded-xl bg-rose-500/20 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-600 hover:text-white`}
+            } rounded-xl bg-rose-500/20 py-2 text-xs font-bold text-white transition hover:bg-rose-600`}
           >
             <LogOut size={15} />
             {!sidebarCollapsed && <span>Logout</span>}
@@ -634,7 +634,7 @@ export default function AdminLeadsPage() {
             <button
               type="button"
               onClick={() => setSidebarCollapsed((c) => !c)}
-              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 lg:inline-flex dark:border-white/15 dark:bg-white/10 dark:text-slate-200"
+              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 lg:inline-flex dark:border-white/15 dark:bg-white/10 dark:text-white"
               aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
               {sidebarCollapsed ? (
@@ -657,7 +657,7 @@ export default function AdminLeadsPage() {
             <button
               type="button"
               onClick={() => setRefreshNonce((n) => n + 1)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/15 dark:bg-white/10 dark:text-white dark:hover:bg-white/15"
               title="Refresh dashboard data"
             >
               <RefreshCw
@@ -671,7 +671,7 @@ export default function AdminLeadsPage() {
               <button
                 type="button"
                 onClick={() => setNotificationsOpen((prev) => !prev)}
-                className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100 dark:border-white/15 dark:bg-white/10 dark:text-slate-200"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100 dark:border-white/15 dark:bg-white/10 dark:text-white"
                 aria-label="Open notifications"
               >
                 <Bell size={16} />
@@ -707,7 +707,7 @@ export default function AdminLeadsPage() {
                     <button
                       type="button"
                       onClick={() => handleSectionSelect('enquiries')}
-                      className="flex w-full items-center justify-between rounded-xl bg-blue-50 px-3 py-2 text-left font-semibold text-blue-800 hover:bg-blue-100 dark:bg-blue-500/15 dark:text-sky-200"
+                      className="flex w-full items-center justify-between rounded-xl bg-blue-50 px-3 py-2 text-left font-semibold text-blue-800 hover:bg-blue-100 dark:bg-blue-500/15 dark:text-white"
                     >
                       <span>New enquiries</span>
                       <span className="font-extrabold">
@@ -717,7 +717,7 @@ export default function AdminLeadsPage() {
                     <button
                       type="button"
                       onClick={() => handleSectionSelect('applications')}
-                      className="flex w-full items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 text-left font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-200"
+                      className="flex w-full items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 text-left font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-white"
                     >
                       <span>New job applications</span>
                       <span className="font-extrabold">
@@ -730,7 +730,7 @@ export default function AdminLeadsPage() {
                         setSortOrder('followup')
                         handleSectionSelect('leads')
                       }}
-                      className="flex w-full items-center justify-between rounded-xl bg-amber-50 px-3 py-2 text-left font-semibold text-amber-800 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-200"
+                      className="flex w-full items-center justify-between rounded-xl bg-amber-50 px-3 py-2 text-left font-semibold text-amber-800 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-white"
                     >
                       <span>Follow-ups due</span>
                       <span className="font-extrabold">
@@ -1251,7 +1251,7 @@ export default function AdminLeadsPage() {
                               <button
                                 type="button"
                                 onClick={() => setSelectedLead(lead)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100 dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-sky-300"
+                                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100 dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-white"
                               >
                                 <Eye size={13} />
                                 Details

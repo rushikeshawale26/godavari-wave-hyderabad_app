@@ -99,6 +99,7 @@ export default function EnquiryPopupModal({
             </button>
             <div className="contact-layout enquiry-popup-layout">
               <ContactEnquiryContent
+                showContactDetails={false}
                 headingId="enquiry-popup-title"
                 onSubmitted={handleSubmitted}
               />

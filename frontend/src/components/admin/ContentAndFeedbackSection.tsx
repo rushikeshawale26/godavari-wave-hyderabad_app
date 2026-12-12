@@ -223,14 +223,14 @@ export function AdminFeedbackSection({
                   <button
                     type="button"
                     onClick={() => handleModerate(item._id, 'approved')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-white"
                   >
                     <Check size={12} /> Approve
                   </button>
                   <button
                     type="button"
                     onClick={() => handleModerate(item._id, 'rejected')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 font-bold text-amber-800 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
+                    className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 font-bold text-amber-800 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-white"
                   >
                     <XCircle size={12} /> Reject
                   </button>
@@ -256,7 +256,7 @@ export function AdminFeedbackSection({
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(item._id)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-200"
+                    className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 font-bold text-rose-700 dark:bg-rose-500/15 dark:text-white"
                   >
                     <Trash2 size={12} /> Delete
                   </button>
