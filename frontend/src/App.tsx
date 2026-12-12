@@ -68,12 +68,12 @@ import Footer from './components/Footer'
 import ThemeToggle from './components/ThemeToggle'
 import { useTheme } from './context/ThemeContext'
 import { Reveal, RevealItem, StaggeredGrid } from './components/Reveal'
-import Careers from './pages/Careers'
 import './App.css'
 import { motion, useReducedMotion, type Variants } from 'motion/react'
 
 const ChatAssistant = lazy(() => import('./components/ChatAssistant'))
 const AdminLeadsPage = lazy(() => import('./pages/AdminLeadsPage'))
+const Careers = lazy(() => import('./pages/Careers'))
 
 type IconName =
   | 'arrow'
@@ -1637,6 +1637,37 @@ function HomePage({ onOpenCareers }: { onOpenCareers: () => void }) {
   )
 }
 
+type SuspenseFallbackVariant = 'page' | 'admin' | 'compact'
+
+function SuspenseFallback({
+  label,
+  variant = 'page',
+}: {
+  label: string
+  variant?: SuspenseFallbackVariant
+}) {
+  const variantClassName =
+    variant === 'admin'
+      ? 'min-h-screen bg-[#07162c] text-white'
+      : variant === 'compact'
+        ? 'fixed bottom-5 right-5 z-50 rounded-full bg-slate-900 px-4 py-3 text-white shadow-lg'
+        : 'min-h-[50vh] text-slate-600'
+
+  return (
+    <div
+      className={`flex items-center justify-center gap-3 text-sm font-semibold ${variantClassName}`}
+      role="status"
+      aria-live="polite"
+    >
+      <span
+        className="h-5 w-5 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
+        aria-hidden="true"
+      />
+      {label}
+    </div>
+  )
+}
+
 function AppRoutes() {
   const { pathname, hash } = useLocation()
   const navigate = useNavigate()
@@ -1659,13 +1690,7 @@ function AppRoutes() {
 
   if (isAdminRoute) {
     return (
-      <Suspense
-        fallback={
-          <div className="flex min-h-screen items-center justify-center bg-[#07162c] text-sm font-semibold text-white">
-            Loading Admin Console...
-          </div>
-        }
-      >
+      <Suspense fallback={<SuspenseFallback label="Loading Admin Console..." variant="admin" />}>
         <Routes>
           <Route path="/leads" element={<AdminLeadsPage />} />
           <Route path="/leads/*" element={<AdminLeadsPage />} />
@@ -1678,28 +1703,34 @@ function AppRoutes() {
     <>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <Header onOpenCareers={handleOpenCareers} />
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <HomePage onOpenCareers={handleOpenCareers} />
-          }
-        />
-        <Route path="/careers" element={<Careers />} />
-        <Route
-          path="*"
-          element={
-            <main id="main-content" className="container min-h-[50vh] py-20">
-              <h1 className="text-3xl font-bold">Page not found</h1>
-              <Link className="mt-6 inline-flex text-blue-600 hover:text-blue-700" to="/">
-                Back to Home
-              </Link>
-            </main>
-          }
-        />
-      </Routes>
+      <Suspense fallback={<SuspenseFallback label="Loading page..." />}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <HomePage onOpenCareers={handleOpenCareers} />
+            }
+          />
+          <Route path="/careers" element={<Careers />} />
+          <Route
+            path="*"
+            element={
+              <main id="main-content" className="container min-h-[50vh] py-20">
+                <h1 className="text-3xl font-bold">Page not found</h1>
+                <Link className="mt-6 inline-flex text-blue-600 hover:text-blue-700" to="/">
+                  Back to Home
+                </Link>
+              </main>
+            }
+          />
+        </Routes>
+      </Suspense>
       <Footer />
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <SuspenseFallback label="Loading chat assistant..." variant="compact" />
+        }
+      >
         <ChatAssistant />
       </Suspense>
     </>

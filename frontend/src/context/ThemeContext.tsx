@@ -19,7 +19,6 @@ export interface ThemeContextValue {
 }
 
 const THEME_STORAGE_KEY = 'godavari-theme'
-
 function getInitialTheme(): Theme {
   if (typeof window === 'undefined') return 'light'
   try {

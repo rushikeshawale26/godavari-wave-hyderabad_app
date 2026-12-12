@@ -1,17 +1,13 @@
 import { useState, useCallback, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowUp, ExternalLink, Mail, MapPin, Phone, Users } from 'lucide-react'
+import { ArrowUp, ExternalLink, Mail, MapPin, Phone } from 'lucide-react'
 import BrandLogo from './BrandLogo'
 import PolicyModal, { type PolicyTab } from './PolicyModal'
 import facebookIcon from '../assets/brand/facebook.png'
 import instagramIcon from '../assets/brand/instagram.png'
 import linkedinIcon from '../assets/brand/linkedin.png'
 import whatsappIcon from '../assets/brand/social.png'
-import {
-  getWebsiteVisitorCount,
-  recordWebsiteVisitor,
-  type WebsiteVisitorCount,
-} from '../services/api'
+import { recordWebsiteVisitor } from '../services/api'
 
 const QUICK_LINKS = [
   { label: 'About Us', href: '#about' },
@@ -82,42 +78,10 @@ export default function Footer() {
   const { pathname } = useLocation()
   const [policyOpen, setPolicyOpen] = useState(false)
   const [activePolicyTab, setActivePolicyTab] = useState<PolicyTab>('privacy')
-  const [visitorCount, setVisitorCount] = useState<WebsiteVisitorCount | null>(null)
-
   useEffect(() => {
-    let active = true
-    const refreshCount = async () => {
-      try {
-        const visitorId = getOrCreateVisitorId()
-        const count = visitorId
-          ? await recordWebsiteVisitor(visitorId).catch(() =>
-              getWebsiteVisitorCount(),
-            )
-          : await getWebsiteVisitorCount()
-        if (active) {
-          setVisitorCount(count)
-        }
-      } catch {
-        if (active) setVisitorCount(null)
-      }
-    }
-
-    void refreshCount()
-    const intervalId = window.setInterval(() => {
-      void getWebsiteVisitorCount()
-        .then((count) => {
-          if (active) {
-            setVisitorCount(count)
-          }
-        })
-        .catch(() => {
-          if (active) setVisitorCount(null)
-        })
-    }, 60_000)
-
-    return () => {
-      active = false
-      window.clearInterval(intervalId)
+    const visitorId = getOrCreateVisitorId()
+    if (visitorId) {
+      void recordWebsiteVisitor(visitorId).catch(() => undefined)
     }
   }, [])
 
@@ -315,16 +279,6 @@ export default function Footer() {
                 </div>
               </div>
             </div>
-
-            {visitorCount && (
-              <div className="footer-visitor-count" aria-live="polite">
-                <Users size={15} aria-hidden="true" />
-                <span>
-                  Unique visitors (last {visitorCount.periodDays} days):
-                </span>
-                <strong>{visitorCount.count.toLocaleString()}</strong>
-              </div>
-            )}
 
             <div className="footer-water-divider" aria-hidden="true" />
 

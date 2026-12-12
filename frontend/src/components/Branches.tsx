@@ -11,6 +11,7 @@ import rajahmundryImage from '../assets/branches/rajahmundry-river.jpg'
 import visakhapatnamImage from '../assets/branches/visakhapatnam-coast.jpg'
 import vijayawadaImage from '../assets/branches/vijayawada-river.jpg'
 
+
 interface Branch extends PublicBranch {
   id: string
   name: string

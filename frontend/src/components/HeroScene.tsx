@@ -31,12 +31,7 @@ function shouldShowFallback(): boolean {
   return isMobile || prefersReducedMotion || !webglSupported
 }
 
-const heroGlobeScenePromise = shouldShowFallback()
-  ? null
-  : import('./HeroGlobeScene')
-const HeroGlobeScene = lazy(
-  () => heroGlobeScenePromise ?? import('./HeroGlobeScene'),
-)
+const HeroGlobeScene = lazy(() => import('./HeroGlobeScene'))
 
 export default function HeroScene() {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -44,6 +39,7 @@ export default function HeroScene() {
   const [canRenderScene, setCanRenderScene] = useState<boolean>(
     () => !shouldShowFallback(),
   )
+  const [shouldLoadScene, setShouldLoadScene] = useState(false)
   const [hasRenderedScene, setHasRenderedScene] = useState(false)
   const [isVisible, setIsVisible] = useState<boolean>(true)
   const handleFirstFrame = useCallback(() => setHasRenderedScene(true), [])
@@ -105,6 +101,13 @@ export default function HeroScene() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!canRenderScene || !isVisible || shouldLoadScene) return
+
+    const timeoutId = window.setTimeout(() => setShouldLoadScene(true), 250)
+    return () => window.clearTimeout(timeoutId)
+  }, [canRenderScene, isVisible, shouldLoadScene])
+
   if (!canRenderScene) {
     return <HeroGlobeFallback />
   }
@@ -112,12 +115,14 @@ export default function HeroScene() {
   return (
     <div ref={containerRef} className="hero-3d-wrapper">
       <Suspense fallback={null}>
-        <HeroGlobeScene
-          isVisible={isVisible}
-          hasRendered={hasRenderedScene}
-          onFirstFrame={handleFirstFrame}
-          hqLabelRef={hqLabelRef}
-        />
+        {shouldLoadScene && (
+          <HeroGlobeScene
+            isVisible={isVisible}
+            hasRendered={hasRenderedScene}
+            onFirstFrame={handleFirstFrame}
+            hqLabelRef={hqLabelRef}
+          />
+        )}
       </Suspense>
       {!hasRenderedScene && (
         <div className="hero-globe-loading" aria-hidden="true">

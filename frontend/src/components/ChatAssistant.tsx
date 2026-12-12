@@ -1,6 +1,6 @@
+import chatbotLogo from '../assets/brand/chatbot.png'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
-  Bot,
   ChevronDown,
   Copy,
   ExternalLink,
@@ -9,7 +9,6 @@ import {
   MessageCircle,
   RotateCcw,
   Send,
-  Sparkles,
   X,
 } from 'lucide-react'
 import {
@@ -229,7 +228,8 @@ export default function ChatAssistant() {
   const [messages, setMessages] = useState<ConversationMessage[]>([
     createWelcomeMessage(),
   ])
-  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
+  const messagesRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const launcherRef = useRef<HTMLButtonElement>(null)
   const composerRef = useRef<HTMLTextAreaElement>(null)
@@ -260,21 +260,46 @@ export default function ChatAssistant() {
 
   useEffect(() => {
     if (messages.length === 1 && !isTyping) return
-    messagesEndRef.current?.scrollIntoView({
+    const conversation = messagesRef.current
+    conversation?.scrollTo({
+      top: conversation.scrollHeight,
       behavior: shouldReduceMotion ? 'auto' : 'smooth',
-      block: 'end',
     })
   }, [messages, isTyping, isOpen, shouldReduceMotion])
 
   useEffect(() => {
     if (isOpen) {
       wasOpenRef.current = true
-      composerRef.current?.focus()
+      if (window.matchMedia('(pointer: coarse)').matches) {
+        panelRef.current?.focus({ preventScroll: true })
+      } else {
+        composerRef.current?.focus({ preventScroll: true })
+      }
       return
     }
     if (wasOpenRef.current) {
       wasOpenRef.current = false
       launcherRef.current?.focus()
+    }
+  }, [isOpen])
+
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const panel = panelRef.current
+    if (!isOpen || !viewport || !panel) return
+
+    const updateViewport = () => {
+      panel.style.setProperty('--chat-viewport-height', `${viewport.height}px`)
+      const bottomInset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+      panel.style.setProperty('--chat-viewport-bottom', `${bottomInset}px`)
+    }
+
+    updateViewport()
+    viewport.addEventListener('resize', updateViewport)
+    viewport.addEventListener('scroll', updateViewport)
+    return () => {
+      viewport.removeEventListener('resize', updateViewport)
+      viewport.removeEventListener('scroll', updateViewport)
     }
   }, [isOpen])
 
@@ -458,7 +483,7 @@ export default function ChatAssistant() {
     setDraft(value)
     if (composerRef.current) {
       composerRef.current.style.height = 'auto'
-      composerRef.current.style.height = `${Math.min(composerRef.current.scrollHeight, 144)}px`
+      composerRef.current.style.height = `${Math.min(composerRef.current.scrollHeight, 84)}px`
     }
   }
 
@@ -486,18 +511,20 @@ export default function ChatAssistant() {
       <AnimatePresence>
         {isOpen && (
           <motion.section
-            className="chat-window"
+            ref={panelRef}
+            className="chat-window outline-none"
+            tabIndex={-1}
             role="dialog"
             aria-modal="false"
             aria-labelledby="chat-title"
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 14, scale: 0.97 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 12, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={shouldReduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
-            transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: 'easeOut' }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.95 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.28, ease: 'easeOut' }}
           >
             <header className="chat-header">
               <span className="chat-avatar">
-                <Bot size={21} aria-hidden="true" />
+                <img className="chat-logo" src={chatbotLogo} alt="" />
               </span>
               <div className="chat-heading">
                 <h2 id="chat-title">GW Assistant</h2>
@@ -569,19 +596,20 @@ export default function ChatAssistant() {
             </header>
 
             <div
-              className="chat-messages"
+              ref={messagesRef}
+              className="chat-messages min-h-0"
               aria-live="polite"
               aria-relevant="additions text"
               aria-label="Conversation"
             >
               {messages.map((message) => (
                 <div
-                  className={`chat-message chat-message--${message.role}`}
+                  className={`chat-message chat-message--${message.role} motion-safe:animate-[chat-appear_220ms_ease-out_both]`}
                   key={message.id}
                 >
                   {message.role === 'assistant' && (
                     <span className="chat-message-avatar">
-                      <Sparkles size={14} aria-hidden="true" />
+                      <img className="chat-logo" src={chatbotLogo} alt="" />
                     </span>
                   )}
                   <div className="chat-message-content">
@@ -675,10 +703,12 @@ export default function ChatAssistant() {
               {messages.length === 1 && (
                 <div className="chat-suggestions">
                   <span>Suggestions</span>
-                  {QUICK_ACTIONS.map((action) => (
+                  {QUICK_ACTIONS.map((action, index) => (
                     <button
                       type="button"
                       key={action.label}
+                      className="motion-safe:animate-[chat-appear_240ms_ease-out_both]"
+                      style={{ animationDelay: `${index * 45}ms` }}
                       disabled={isTyping || isClearing}
                       onClick={() => handleQuickAction(action)}
                     >
@@ -698,23 +728,21 @@ export default function ChatAssistant() {
                   <span />
                 </div>
               )}
-              <div ref={messagesEndRef} />
+              {availability === 'not-configured' && !hasVisibleAssistantError && (
+                <p className="chat-setup-note">
+                  AI replies are unavailable until the backend has a valid OpenAI API
+                  key. You can still reach us through the contact form.
+                </p>
+              )}
+              {availability === 'error' && !hasVisibleAssistantError && (
+                <p className="chat-setup-note">
+                  The assistant service is unavailable. Please use the contact form
+                  instead.
+                </p>
+              )}
             </div>
 
-            {availability === 'not-configured' && !hasVisibleAssistantError && (
-              <p className="chat-setup-note">
-                AI replies are unavailable until the backend has a valid OpenAI API
-                key. You can still reach us through the contact form.
-              </p>
-            )}
-            {availability === 'error' && !hasVisibleAssistantError && (
-              <p className="chat-setup-note">
-                The assistant service is unavailable. Please use the contact form
-                instead.
-              </p>
-            )}
-
-            <form className="chat-composer" onSubmit={handleSubmit}>
+            <form className="chat-composer shrink-0" onSubmit={handleSubmit}>
               <label className="sr-only" htmlFor="chat-message">
                 Type your message
               </label>
@@ -771,11 +799,16 @@ export default function ChatAssistant() {
         whileHover={shouldReduceMotion ? undefined : { scale: 1.04 }}
         whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
       >
-        {isOpen ? (
-          <ChevronDown size={22} aria-hidden="true" />
-        ) : (
-          <MessageCircle size={22} aria-hidden="true" />
-        )}
+        <img
+          className={`chat-logo col-start-1 row-start-1 motion-safe:transition-[rotate,opacity] motion-safe:duration-300 ${isOpen ? '-rotate-45 opacity-0' : 'rotate-0 opacity-100'}`}
+          src={chatbotLogo}
+          alt=""
+        />
+        <ChevronDown
+          className={`col-start-1 row-start-1 motion-safe:transition-[rotate,opacity] motion-safe:duration-300 ${isOpen ? 'rotate-0 opacity-100' : 'rotate-45 opacity-0'}`}
+          size={22}
+          aria-hidden="true"
+        />
       </motion.button>
     </div>
   )
