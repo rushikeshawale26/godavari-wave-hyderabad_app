@@ -1,1 +1,5 @@
 *.lnk
+/frontend/NUL
+.env
+.env.*
+!.env.example
