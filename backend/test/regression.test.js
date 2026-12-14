@@ -3,7 +3,8 @@ const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { after, before, beforeEach, test } = require("node:test");
+const { after, before, beforeEach, mock, test } = require("node:test");
+const rateLimitModule = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const nodemailer = require("nodemailer");
@@ -43,6 +44,9 @@ const userToken = (user) =>
     expiresIn: "1h",
   });
 
+// Provider mocks replace global.fetch. Local requests must still reach Express.
+const localFetch = global.fetch;
+const rateLimitStores = [];
 const request = (route, { method = "GET", body, token } = {}) => {
   const headers = {};
   if (body !== undefined) headers["content-type"] = "application/json";
@@ -53,7 +57,7 @@ const request = (route, { method = "GET", body, token } = {}) => {
       headers.authorization = `Bearer ${token}`;
     }
   }
-  return fetch(`${apiBase}${route}`, {
+  return localFetch(`${apiBase}${route}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -150,7 +154,18 @@ before(async () => {
     instance: { args: ["--setParameter", "ttlMonitorSleepSecs=1"] },
   });
   await mongoose.connect(memoryServer.getUri("godavari_qa_test"));
-  app = require("../server");
+  // Keep the real middleware and limits, with resettable counters for each test.
+  const { rateLimit, MemoryStore } = rateLimitModule;
+  const factory = mock.method(rateLimitModule, "rateLimit", (options) => {
+    const store = new MemoryStore();
+    rateLimitStores.push(store);
+    return rateLimit({ ...options, store });
+  });
+  try {
+    app = require("../server");
+  } finally {
+    factory.mock.restore();
+  }
   appServer = await new Promise((resolve) => {
     const server = app.listen(0, () => resolve(server));
   });
@@ -158,6 +173,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
+  await Promise.all(rateLimitStores.map((store) => store.resetAll()));
   await Promise.all([
     Admin.deleteMany({}),
     AdminActivity.deleteMany({}),

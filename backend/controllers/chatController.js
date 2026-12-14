@@ -937,7 +937,12 @@ const postChatMessage = async (req, res) => {
 
     if (
       isPricingOrTimelineQuestion(validatedMessages) &&
-      UNSUPPORTED_ESTIMATE_PATTERN.test(providerReply)
+      // A phone number following "quote" is not a price. It is stripped below.
+      UNSUPPORTED_ESTIMATE_PATTERN.test(
+        providerReply.replace(PHONE_NUMBER_PATTERN, (match, prefix) =>
+          match.slice(prefix.length).startsWith("+") ? prefix : match
+        )
+      )
     ) {
       console.warn(
         "Chat provider returned an unsupported price or timeline; using verified fallback"
