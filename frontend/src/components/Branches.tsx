@@ -7,6 +7,7 @@ import {
   type PublicBranch,
   type PublicSiteContent,
 } from '../services/api'
+import kakinadaImage from '../assets/branches/kakinada.jpg'
 import hyderabadImage from '../assets/branches/hyderabad-city.jpg'
 import rajahmundryImage from '../assets/branches/rajahmundry-river.jpg'
 import visakhapatnamImage from '../assets/branches/visakhapatnam-coast.jpg'
@@ -31,9 +32,29 @@ const getBranchId = (city: string) =>
 
 const LOCAL_BRANCH_IMAGES: Record<string, string> = {
   rajahmundry: rajahmundryImage,
+  kakinada: kakinadaImage,
   hyderabad: hyderabadImage,
   visakhapatnam: visakhapatnamImage,
   vijayawada: vijayawadaImage,
+}
+
+const kakinada: Branch = {
+  _id: 'default-kakinada',
+  id: 'kakinada',
+  city: 'Kakinada',
+  name: 'Kakinada',
+  isHeadquarters: false,
+  region: 'Kakinada, Andhra Pradesh',
+  address: 'Kakinada, Andhra Pradesh',
+  phones: ['+91 ' + branchPhones.kakinada],
+  imageUrl: kakinadaImage,
+  imageAlt: 'Evening at Kakinada beach',
+  mapUrl: 'https://www.google.com/maps/search/?api=1&query=Kakinada%2C%20Andhra%20Pradesh',
+  // City-level location until office details are available.
+  lat: 16.99,
+  lng: 82.25,
+  openTime: '',
+  closeTime: '',
 }
 
 const DEFAULT_BRANCHES: Branch[] = [
@@ -135,6 +156,7 @@ const DEFAULT_BRANCHES: Branch[] = [
     mapUrl:
       'https://www.google.com/maps/search/?api=1&query=Vijayawada%2C%20Andhra%20Pradesh',
   },
+  kakinada,
 ]
 
 const isOpenAtLocalTime = (branch: PublicBranch, now: Date) => {
@@ -244,7 +266,12 @@ function BranchCard({ branch, now }: { branch: Branch; now: Date }) {
         )}
 
         <p className="branch-card__image-note">
-          Representative location image; not the office premises.
+          {branch.imageUrl === kakinadaImage ? (
+            <>
+              <a href="https://commons.wikimedia.org/wiki/File:Scenic_view_of_Kakinada_beach_during_evening.jpg">Kakinada beach by Tisissid</a>
+              {' · '}<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>
+            </>
+          ) : 'Representative location image; not the office premises.'}
         </p>
 
         <a
@@ -292,6 +319,7 @@ export default function Branches({
             )}`,
           }
         })
+        if (!mapped.some(branch => branch.id === 'kakinada')) mapped.push(kakinada)
         setBranches(mapped)
       })
       .catch((cause: unknown) => {
@@ -330,7 +358,7 @@ export default function Branches({
           <span className="eyebrow">OUR LOCATIONS</span>
           <h2 id="branches-title">Local teams, one shared commitment.</h2>
           <p>
-            Find Godavari Wave Technologies across Hyderabad, Rajamahendravaram, Visakhapatnam, and Vijayawada.
+            Find Godavari Wave Technologies across Hyderabad, Rajamahendravaram, Visakhapatnam, Vijayawada, and Kakinada.
           </p>
         </Reveal>
         <StaggeredGrid className="branches-grid">

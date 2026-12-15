@@ -26,6 +26,7 @@ import {
   downloadAdminApplicationResume,
   exportAdminApplicationsCsv,
   getAdminApplications,
+  getApplicationEmailStatus,
   getAdminErrorMessage,
   isAdminUnauthorizedError,
   retryAdminApplicationEmail,
@@ -244,6 +245,44 @@ export default function ApplicationsSection({
     }
   }, [resumePreview?.url])
 
+  const [pendingEmails, setPendingEmails] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const timers = new Set<number>()
+    const check = async (id: string, notificationId: string, attempt: number) => {
+      try {
+        const status = await getApplicationEmailStatus(id, notificationId, signal)
+        if (signal.aborted) return
+        if (status === 'pending' && attempt < 8) {
+          timers.add(window.setTimeout(() => void check(id, notificationId, attempt + 1), 5000))
+          return
+        }
+        if (status === 'sent') toast.success('The email provider accepted the candidate notification.')
+        else if (status === 'failed') toast.error('Email failed. Open the application to retry the email.')
+        else toast('Email still pending. Check the application for updates.')
+      } catch (err) {
+        if (signal.aborted) return
+        if (isAdminUnauthorizedError(err)) onUnauthorized()
+        else toast('Status saved. Check the application for email delivery updates.')
+      }
+      setPendingEmails(previous => {
+        const remaining = { ...previous }
+        delete remaining[notificationId]
+        return remaining
+      })
+      onChanged()
+    }
+    for (const [notificationId, id] of Object.entries(pendingEmails)) {
+      timers.add(window.setTimeout(() => void check(id, notificationId, 0), 2000))
+    }
+    return () => {
+      controller.abort()
+      timers.forEach(timer => window.clearTimeout(timer))
+    }
+  }, [pendingEmails, onChanged, onUnauthorized])
+
   const showEmailDeliveryResult = (
     application: AdminJobApplication,
     result: AdminEmailDeliveryResult | undefined,
@@ -288,7 +327,9 @@ export default function ApplicationsSection({
       return
     }
     if (deliveryStatus === 'pending') {
-      toast('Application updated; email is still pending.')
+      const id = result?.notificationId || notification?._id
+      if (id) setPendingEmails(previous => ({ ...previous, [id]: application._id }))
+      toast('Application saved. Candidate email pending.')
       return
     }
     if (result?.status === 'sent' && result.providerAccepted) {

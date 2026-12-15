@@ -782,6 +782,14 @@ export const verifyAdminCareerEmail = async (): Promise<{
   return data.data
 }
 
+export const getApplicationEmailStatus = async (id: string, notificationId: string, signal: AbortSignal) => {
+  const { data } = await adminHttp.get<{ data: Pick<AdminEmailDeliveryResult, 'status'> }>(
+    '/api/admin/applications/' + id + '/emails/' + notificationId,
+    { signal },
+  )
+  return data.data.status
+}
+
 export const updateAdminApplication = async (
   id: string,
   payload: Partial<{

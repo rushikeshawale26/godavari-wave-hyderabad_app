@@ -1,5 +1,6 @@
 export const branchPhones: Record<string, string> = {
-  rajahmundry: '7799822488',
+  rajahmundry: '7799822811',
+  kakinada: '7799822488',
   visakhapatnam: '7799822366',
   vijayawada: '7799822811',
   hyderabad: '7799822121',

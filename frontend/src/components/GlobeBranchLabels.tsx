@@ -3,6 +3,7 @@ import type { RefObject } from 'react'
 const branches = [
   { city: 'Hyderabad', position: 'hq' },
   { city: 'Rajahmundry', position: 'north' },
+  { city: 'Kakinada', position: 'northeast' },
   { city: 'Visakhapatnam', position: 'east' },
   { city: 'Vijayawada', position: 'south' },
 ]

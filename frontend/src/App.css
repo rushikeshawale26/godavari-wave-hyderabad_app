@@ -488,6 +488,12 @@
   transform: none;
 }
 
+.globe-branch-badge--northeast {
+  top: 42%;
+  left: 27%;
+  transform: none;
+}
+
 .globe-branch-badge--east {
   top: 67%;
   right: 4%;
@@ -10154,9 +10160,25 @@ html.dark .site-header .menu-toggle:hover {
 }
 
 .branches-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 18px;
+}
+
+.branches-grid > .branch-card {
+  flex: 0 1 calc((100% - 36px) / 3);
+}
+
+@media (min-width: 1350px) {
+  .container.branches-container {
+    width: min(96%, 1480px);
+    max-width: 1480px;
+  }
+
+  .branches-grid > .branch-card {
+    flex-basis: calc((100% - 72px) / 5);
+  }
 }
 
 .branch-card {
@@ -10534,17 +10556,14 @@ html.dark .site-header .menu-toggle:hover {
 }
 
 @media (max-width: 1100px) {
+  .branches-grid > .branch-card { flex-basis: calc(50% - 8px); }
   .branches-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
   }
 }
 
 @media (max-width: 600px) {
-  .branches-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
+  .branches-grid > .branch-card { flex-basis: 100%; }
 
   .branch-card {
     width: 100%;

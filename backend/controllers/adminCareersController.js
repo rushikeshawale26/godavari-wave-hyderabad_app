@@ -666,6 +666,7 @@ const sendTrackedNotification = async ({
   interviewDate,
   req,
   statusMessage,
+  allowPending = false,
 }) => {
   const keySource = JSON.stringify({
     from: normalizeApplicationStatus(application.status),
@@ -764,6 +765,33 @@ const sendTrackedNotification = async ({
     }
   }
 
+  // Status and pending notification are already committed together. Limit only
+  // the HTTP wait, never cancel or restart an in-flight provider request.
+  const deliveryTask = deliverNotification({ application, type, interview, notificationId, admin: req.admin });
+  if (!allowPending) return deliveryTask;
+
+  let timer;
+  const pending = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({
+      application: reserved,
+      notificationId: notificationId.toString(),
+      pending: true,
+    }), 1000);
+  });
+  try {
+    const result = await Promise.race([deliveryTask, pending]);
+    if (result.pending) {
+      deliveryTask.catch((error) => {
+        console.error("Failed to record candidate email outcome:", notificationId, error.code);
+      });
+    }
+    return result;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const deliverNotification = async ({ application, type, interview, notificationId, admin }) => {
   let delivery;
   try {
     delivery = await sendCareerEmail({ application, type, interview });
@@ -784,7 +812,7 @@ const sendTrackedNotification = async ({
           activity: makeActivity(
             "email_failed",
             `Email to ${application.email} failed: ${deliveryMessage}`,
-            req.admin
+            admin
           ),
         },
       }
@@ -814,7 +842,7 @@ const sendTrackedNotification = async ({
         activity: makeActivity(
           "email_sent",
           `Email accepted by the provider for ${application.email}.`,
-          req.admin
+          admin
         ),
       },
     },
@@ -909,6 +937,7 @@ const updateAdminApplication = async (req, res) => {
       try {
         const result = await sendTrackedNotification({
           application: existingApplication,
+          allowPending: true,
           type: notificationType,
           targetStatus: nextStatus,
           interview,
@@ -926,13 +955,15 @@ const updateAdminApplication = async (req, res) => {
         });
         return res.status(200).json({
           success: true,
-          message: result.deliveryError
-            ? "Application status updated, but the candidate email failed."
-            : "Application updated and candidate email accepted by the provider.",
+          message: result.pending
+            ? "Application status saved. Candidate email pending."
+            : result.deliveryError
+              ? "Application status updated, but the candidate email failed."
+              : "Application updated and candidate email accepted by the provider.",
           data: {
             application: presentApplication(updated),
             emailDelivery: {
-              status: result.deliveryError ? "failed" : "sent",
+              status: result.pending ? "pending" : result.deliveryError ? "failed" : "sent",
               notificationId: result.notificationId,
               warning: result.deliveryError,
               provider: result.provider || "",
@@ -1006,6 +1037,20 @@ const updateAdminApplication = async (req, res) => {
       message: "Unable to update application",
     });
   }
+};
+
+const getApplicationEmailStatus = async (req, res) => {
+  const { id, notificationId } = req.params;
+  if (![id, notificationId].every(value => mongoose.isObjectIdOrHexString(value))) {
+    return res.status(400).json({ success: false, message: "Invalid application or email ID" });
+  }
+  const row = await JobApplication.findOne(
+    { _id: id, "emailNotifications._id": notificationId },
+    { "emailNotifications.$": 1 }
+  ).lean();
+  if (!row) return res.status(404).json({ success: false, message: "Notification not found" });
+  res.set("Cache-Control", "no-store");
+  return res.json({ success: true, data: { status: row.emailNotifications[0].status } });
 };
 
 const retryApplicationEmail = async (req, res) => {
@@ -1342,6 +1387,7 @@ module.exports = {
   toggleAdminJobStatus,
   deleteAdminJob,
   listAdminApplications,
+  getApplicationEmailStatus,
   exportApplicationsCsv,
   updateAdminApplication,
   retryApplicationEmail,

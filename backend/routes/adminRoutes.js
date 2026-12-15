@@ -38,6 +38,7 @@ const {
   toggleAdminJobStatus,
   deleteAdminJob,
   listAdminApplications,
+  getApplicationEmailStatus,
   exportApplicationsCsv,
   updateAdminApplication,
   retryApplicationEmail,
@@ -155,6 +156,11 @@ router.get(
   "/applications/export",
   requireAdminPermission("careers:manage"),
   exportApplicationsCsv
+);
+router.get(
+  "/applications/:id/emails/:notificationId",
+  requireAdminPermission("careers:manage"),
+  getApplicationEmailStatus
 );
 router.patch(
   "/applications/:id",

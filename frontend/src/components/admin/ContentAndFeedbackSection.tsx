@@ -25,6 +25,14 @@ import {
   type SiteContentData,
 } from '../../services/adminApi'
 
+const kakinadaBranch = {
+  id: 'kakinada',
+  name: 'Kakinada Branch',
+  region: 'Kakinada, Andhra Pradesh',
+  address: 'Kakinada, Andhra Pradesh',
+  description: '',
+}
+
 const DEFAULT_BRANCHES: SiteContentData['branches'] = [
   {
     id: 'hyderabad',
@@ -61,6 +69,7 @@ const DEFAULT_BRANCHES: SiteContentData['branches'] = [
       'Our Vijayawada branch is located in Vijayawada, Andhra Pradesh.',
     address: 'Vijayawada, Andhra Pradesh',
   },
+  kakinadaBranch,
 ]
 
 const DEFAULT_SERVICES: SiteContentData['servicesOverrides'] = [
@@ -300,7 +309,10 @@ export function AdminContentSection({
           if (!active) return
           if (content.hero?.eyebrow) setEyebrow(content.hero.eyebrow)
           if (content.hero?.subtitle) setSubtitle(content.hero.subtitle)
-          if (content.branches?.length) setBranches(content.branches)
+          if (content.branches?.length) {
+            const rows = content.branches
+            setBranches(rows.some(row => row.id === 'kakinada') ? rows : [...rows, kakinadaBranch])
+          }
           if (content.servicesOverrides?.length) {
             setServices(content.servicesOverrides)
           }

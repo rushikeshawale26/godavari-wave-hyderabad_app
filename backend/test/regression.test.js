@@ -1128,6 +1128,7 @@ test("application status changes persist independently from candidate email deli
   const transportOptions = [];
   const sentMessages = [];
   let shouldFailDelivery = false;
+  let deliveryGate;
   Object.assign(process.env, {
     EMAIL_PROVIDER: "smtp",
     SMTP_HOST: "smtp.gmail.com",
@@ -1142,6 +1143,7 @@ test("application status changes persist independently from candidate email deli
       verify: async () => true,
       close: () => {},
       sendMail: async (message) => {
+        if (deliveryGate) await deliveryGate;
         if (shouldFailDelivery) {
           throw Object.assign(new Error("Invalid login"), {
             code: "EAUTH",
@@ -1470,6 +1472,9 @@ test("application status changes persist independently from candidate email deli
     assert.equal(cancelled.body.data.application.status, "under_review");
     assert.ok(cancelled.body.data.application.interview.cancelledAt);
 
+    let release;
+    deliveryGate = new Promise((resolve) => { release = resolve; });
+    const safetyTimer = setTimeout(release, 5000);
     const selected = await readJson(
       await request(`/api/admin/applications/${applicationId}`, {
         method: "PATCH",
@@ -1477,7 +1482,26 @@ test("application status changes persist independently from candidate email deli
         body: { status: "selected" },
       })
     );
+    clearTimeout(safetyTimer);
+    release();
     assert.equal(selected.status, 200);
+    assert.equal(selected.body.data.application.status, "selected");
+    assert.equal(selected.body.data.emailDelivery.status, "pending");
+    const notificationId = selected.body.data.emailDelivery.notificationId;
+    const deadline = Date.now() + 3000;
+    const delivered = () => JobApplication.exists({
+      _id: applicationId, status: "selected",
+      emailNotifications: { $elemMatch: { _id: notificationId, status: "sent" } },
+    });
+    while (!(await delivered()) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.ok(await delivered());
+    const emailPath = `/api/admin/applications/${applicationId}/emails/${notificationId}`;
+    assert.equal((await request(emailPath)).status, 401);
+    const tracked = await readJson(await request(emailPath, { token }));
+    assert.equal(tracked.body.data.status, "sent");
+    assert.equal(sentMessages.length, 6);
     assert.match(sentMessages[5].subject, /congratulations/i);
     const persisted = await JobApplication.findById(applicationId).lean();
     assert.ok(persisted.activity.some((event) => event.action === "interview_rescheduled"));
@@ -1591,10 +1615,10 @@ test("phone migration preserves branch data and seed and chat agree", async () =
   await seedBranches({ insertMissing: true });
   assert.equal(await Branch.countDocuments(), 4);
   assert.deepEqual(await Branch.findById(old._id).lean(), {
-    ...before, phones: ["+91 7799822488"],
+    ...before, phones: ["+91 7799822811"],
   });
   for (const [city, number] of Object.entries({
-    Rajahmundry: "7799822488", Hyderabad: "7799822121",
+    Rajahmundry: "7799822811", Hyderabad: "7799822121",
     Visakhapatnam: "7799822366", Vijayawada: "7799822811",
   })) {
     const row = await Branch.findOne({ city }).collation({ locale: "en", strength: 2 });
@@ -1602,13 +1626,14 @@ test("phone migration preserves branch data and seed and chat agree", async () =
     const { reply } = buildVerifiedFallbackReply(city + " branch phone", []);
     assert.ok(reply.includes("(tel:+91" + number + ")"));
   }
+  assert.match(buildVerifiedFallbackReply("Kakinada phone", []).reply, /tel:\+917799822488/);
   const chat = await readJson(await request("/api/chat", {
     method: "POST",
     body: { sessionId: "branch-directory-test", messages: [{ role: "user", content: "List all branch phone numbers" }] },
   }));
   assert.equal(chat.status, 200);
   assert.deepEqual(chat.body.data.reply.match(/tel:\+91\d{10}/g).sort(), [
-    "tel:+917799822121", "tel:+917799822366", "tel:+917799822488", "tel:+917799822811",
+    "tel:+917799822121", "tel:+917799822366", "tel:+917799822488", "tel:+917799822811", "tel:+917799822811",
   ]);
   // The chat endpoint saves history asynchronously after responding.
   const deadline = Date.now() + 3000;
