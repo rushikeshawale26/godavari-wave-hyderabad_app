@@ -74,7 +74,7 @@ export default function Careers() {
   }
 
   return (
-    <main id="main-content" className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <main id="main-content" className="motion-safe:animate-page-enter min-h-screen bg-slate-50 dark:bg-slate-950">
       <section
         aria-labelledby="careers-page-title"
         className="relative isolate overflow-hidden border-b border-slate-200 bg-gradient-to-br from-sky-50 via-white to-blue-50 dark:border-slate-800 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950"

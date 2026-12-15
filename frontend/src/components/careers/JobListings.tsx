@@ -1,3 +1,4 @@
+import { Skeleton } from '../Loading'
 import { Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { JobOpening } from '../../services/api'
@@ -110,11 +111,7 @@ export default function JobListings({
           </label>
         </div>
 
-        {loading && (
-          <p className="mt-4 rounded-xl bg-slate-50 p-5 text-center text-slate-600 dark:bg-slate-900 dark:text-slate-300" role="status">
-            Loading current openings…
-          </p>
-        )}
+        {loading && <Skeleton label="Loading current openings" />}
         {!loading && error && (
           <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-5 text-center dark:border-red-900 dark:bg-red-950/30">
             <p className="text-red-700 dark:text-red-300" role="alert">{error}</p>

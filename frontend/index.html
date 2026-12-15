@@ -31,6 +31,14 @@
     </script>
   </head>
   <body>
+    <div id="site-loading" role="status" aria-label="Loading Godavari Wave"
+      class="fixed inset-0 z-[99999] flex flex-col items-center justify-center gap-5 bg-[#f7fafd] transition-opacity duration-200 motion-reduce:transition-none dark:bg-[#070e1c]">
+      <img src="/src/assets/brand/godavari-wave-logo.png" alt="" width="224" height="47" fetchpriority="high" />
+      <span class="h-5 w-5 rounded-full border-2 border-blue-600 border-r-transparent motion-safe:animate-spin"></span>
+    </div>
+    <script>
+      if (/^\/leads(?:\/|$)/.test(location.pathname)) document.getElementById('site-loading').remove()
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

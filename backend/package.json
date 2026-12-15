@@ -11,6 +11,7 @@
     "email:test": "node scripts/sendCareerEmailTest.js",
     "logs:retention:dry-run": "node scripts/manageLogRetention.js --dry-run",
     "logs:retention:apply": "node scripts/manageLogRetention.js --apply",
+    "branches:phones": "node seeds/branchSeed.js --phones-only",
     "init-db": "node scripts/initializeDatabase.js",
     "seed-admin": "node scripts/seedAdmin.js"
   },
