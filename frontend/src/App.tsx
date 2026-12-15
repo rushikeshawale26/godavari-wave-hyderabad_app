@@ -70,6 +70,12 @@ import { useTheme } from './context/ThemeContext'
 import { Reveal, RevealItem, StaggeredGrid } from './components/Reveal'
 import './App.css'
 import { motion, useReducedMotion, type Variants } from 'motion/react'
+import hospitalManagementDashboardImage from './assets/projects/hospital-management-dashboard.png'
+import lasyaPriyaHospitalDashboardImage from './assets/projects/lasya-priya-hospital-dashboard.png'
+import rkServiceImage from './assets/projects/rk-service.png'
+import truedoitImage from './assets/projects/truedoit.png'
+import yolooClothingAppImage from './assets/projects/yoloo-clothing-app.png'
+import diyMobileAppImage from './assets/projects/diy-mobile-app.png'
 
 const ChatAssistant = lazy(() => import('./components/ChatAssistant'))
 const AdminLeadsPage = lazy(() => import('./pages/AdminLeadsPage'))
@@ -203,8 +209,8 @@ const services: ServiceCardData[] = [
   {
     id: 'web-development',
     iconKey: 'web',
-    imageUrl: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Laptop displaying a web development workspace',
+    imageUrl: 'https://godavariwave.com/assets/images/about/services.jpg',
+    imageAlt: 'Web development image from Godavari Wave',
     title: 'Web Design & Development',
     description: 'Responsive websites, business portals, and custom web applications.',
     tags: ['Responsive websites', 'Web portals'],
@@ -212,8 +218,8 @@ const services: ServiceCardData[] = [
   {
     id: 'mobile-app',
     iconKey: 'mobile',
-    imageUrl: 'https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Smartphone showing a mobile application interface',
+    imageUrl: 'https://godavariwave.com/assets/images/about/services1.jpg',
+    imageAlt: 'Mobile application image from Godavari Wave',
     title: 'Mobile App Development',
     description: 'Android and cross-platform mobile applications designed for usability.',
     tags: ['Android', 'Cross-platform'],
@@ -221,8 +227,8 @@ const services: ServiceCardData[] = [
   {
     id: 'ui-ux-design',
     iconKey: 'design',
-    imageUrl: 'https://images.unsplash.com/photo-1586717791821-3f44a563fa4c?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Designer reviewing a digital interface on a tablet',
+    imageUrl: 'https://godavariwave.com/assets/images/about/services3.jpg',
+    imageAlt: 'UI and UX design image from Godavari Wave',
     title: 'UI/UX & Graphic Design',
     description: 'User-focused interface design, prototypes, and graphic assets.',
     tags: ['UI/UX', 'Graphic design'],
@@ -230,8 +236,8 @@ const services: ServiceCardData[] = [
   {
     id: 'custom-software',
     iconKey: 'software',
-    imageUrl: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Close-up of a modern computer circuit board',
+    imageUrl: 'https://godavariwave.com/assets/images/truedoit.png',
+    imageAlt: 'TrueDoIt custom business software dashboard',
     title: 'Custom Software',
     description: 'Software solutions tailored to the needs of businesses and startups.',
     tags: ['Business software', 'Custom solutions'],
@@ -240,8 +246,8 @@ const services: ServiceCardData[] = [
   {
     id: 'ecommerce',
     iconKey: 'commerce',
-    imageUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Online payment card used for an e-commerce purchase',
+    imageUrl: 'https://godavariwave.com/assets/images/about/portifolo3.png',
+    imageAlt: 'Yoloo clothing ecommerce application',
     title: 'E-commerce Solutions',
     description: 'Online stores and e-commerce platforms with payment integrations.',
     tags: ['Online stores', 'Payments'],
@@ -249,8 +255,8 @@ const services: ServiceCardData[] = [
   {
     id: 'nfc-digital-cards',
     iconKey: 'nfc',
-    imageUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Person using a phone for a digital contact exchange',
+    imageUrl: 'https://godavariwave.com/assets/images/about/services5.jpg',
+    imageAlt: 'Godavari Wave NFC digital cards',
     title: 'NFC Digital Cards',
     description: 'Smart contactless digital business cards for instant profile and contact sharing.',
     tags: ['NFC', 'Digital cards'],
@@ -258,8 +264,8 @@ const services: ServiceCardData[] = [
   {
     id: 'digital-marketing',
     iconKey: 'marketing',
-    imageUrl: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Digital analytics dashboard with charts and metrics',
+    imageUrl: 'https://godavariwave.com/assets/images/about/services2.jpg',
+    imageAlt: 'Digital marketing image from Godavari Wave',
     title: 'Digital Marketing',
     description: 'Search engine optimization and social media campaigns built to grow brand visibility.',
     tags: ['SEO', 'Social media'],
@@ -267,8 +273,8 @@ const services: ServiceCardData[] = [
   {
     id: 'cloud-hosting',
     iconKey: 'cloud',
-    imageUrl: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Global digital network representing cloud infrastructure',
+    imageUrl: 'https://godavariwave.com/assets/images/about/services4.jpg',
+    imageAlt: 'Cloud hosting image from Godavari Wave',
     title: 'Cloud Hosting & IT Support',
     description: 'Reliable cloud hosting setup, infrastructure management, and responsive IT support.',
     tags: ['Cloud hosting', 'IT support'],
@@ -276,8 +282,8 @@ const services: ServiceCardData[] = [
   {
     id: 'maintenance-support',
     iconKey: 'support',
-    imageUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Person using a laptop for technical support and maintenance',
+    imageUrl: 'https://godavariwave.com/assets/images/RK-SERVICE.png',
+    imageAlt: 'RK Services business operations dashboard',
     title: 'Maintenance & Support',
     description: 'Proactive updates, bug resolution, and ongoing care for websites and applications.',
     tags: ['Maintenance', 'Troubleshooting'],
@@ -285,8 +291,8 @@ const services: ServiceCardData[] = [
   {
     id: 'crm-development',
     iconKey: 'crm',
-    imageUrl: 'https://images.unsplash.com/photo-1556761175-b413da4baf72?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Team reviewing a business management workflow together',
+    imageUrl: 'https://godavariwave.com/assets/images/hospital-management-dashboard.png',
+    imageAlt: 'Hospital management CRM and operations dashboard',
     title: 'CRM & ERP Solutions',
     description: 'Custom CRM and ERP platforms to streamline sales pipelines, workflows, and operations.',
     tags: ['CRM', 'ERP'],
@@ -294,8 +300,8 @@ const services: ServiceCardData[] = [
   {
     id: 'technical-consulting',
     iconKey: 'consulting',
-    imageUrl: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Technology consultants discussing a project plan',
+    imageUrl: 'https://godavariwave.com/assets/images/about/services6.jpg',
+    imageAlt: 'Technology advisory image from Godavari Wave',
     title: 'Technical Consulting',
     description: 'Practical technology guidance to evaluate requirements, architecture, and delivery plans.',
     tags: ['Technology planning', 'Consulting'],
@@ -303,8 +309,8 @@ const services: ServiceCardData[] = [
   {
     id: 'cyber-security',
     iconKey: 'security',
-    imageUrl: 'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Digital security visualization representing cybersecurity',
+    imageUrl: 'https://godavariwave.com/assets/images/about/services.jpg',
+    imageAlt: 'Secure software development workspace',
     title: 'Cyber Security',
     description: 'Security-focused reviews and protective controls for business applications and data.',
     tags: ['Security', 'Risk awareness'],
@@ -312,8 +318,8 @@ const services: ServiceCardData[] = [
   {
     id: 'devops-automation',
     iconKey: 'devops',
-    imageUrl: 'https://images.unsplash.com/photo-1667372393119-3d4c48d07fc9?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Cloud engineering workspace representing DevOps automation',
+    imageUrl: 'https://godavariwave.com/assets/images/about/portifolo6.png',
+    imageAlt: 'Cloud migration and integration project supporting DevOps',
     title: 'DevOps & Automation',
     description: 'Automated build, testing, and deployment workflows for consistent software releases.',
     tags: ['DevOps', 'Automation'],
@@ -377,8 +383,8 @@ const solutions: SolutionCapability[] = [
     description:
       'Centralized lead pipelines, contact timelines, automated follow-up tracking, and role-based team views.',
     features: ['Lead pipelines', 'Role-based access', 'REST APIs', 'Activity logs'],
-    imageUrl: 'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Team collaborating on a customer relationship workflow',
+    imageUrl: rkServiceImage,
+    imageAlt: 'RK Services client and operations management dashboard',
     icon: 'data',
   },
   {
@@ -389,8 +395,8 @@ const solutions: SolutionCapability[] = [
     description:
       'Modular dashboards covering team tasks, approval workflows, billing summaries, and structured cloud records.',
     features: ['Workflow approvals', 'Cloud database', 'Department portals', 'Audit trails'],
-    imageUrl: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Modern business management interface displayed on a laptop screen',
+    imageUrl: truedoitImage,
+    imageAlt: 'TrueDoIt task and business management dashboard',
     icon: 'blueprint',
   },
   {
@@ -401,8 +407,8 @@ const solutions: SolutionCapability[] = [
     description:
       'Responsive catalogs, smart cart management, secure payment gateway integration, and real-time order updates.',
     features: ['Product catalogs', 'Payment gateways', 'Order tracking', 'Inventory sync'],
-    imageUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Customer completing a digital e-commerce checkout',
+    imageUrl: yolooClothingAppImage,
+    imageAlt: 'Yoloo clothing ecommerce app and storefront',
     icon: 'commerce',
   },
   {
@@ -413,8 +419,8 @@ const solutions: SolutionCapability[] = [
     description:
       'Intuitive mobile interfaces with instant API synchronization, secure authentication, and notification support.',
     features: ['Cross-platform UI', 'Push alerts', 'API sync', 'Secure login'],
-    imageUrl: 'https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Smartphone displaying a responsive mobile application',
+    imageUrl: diyMobileAppImage,
+    imageAlt: 'DIY Drive mobile vehicle booking and management app',
     icon: 'mobile',
   },
   {
@@ -425,8 +431,8 @@ const solutions: SolutionCapability[] = [
     description:
       'Interactive KPI summaries, date-filtered trend charts, operational breakdowns, and structured report exports.',
     features: ['Interactive charts', 'Live KPI cards', 'CSV/PDF exports', 'API aggregation'],
-    imageUrl: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Analytics charts and business reporting dashboard',
+    imageUrl: hospitalManagementDashboardImage,
+    imageAlt: 'CareSync hospital operations and analytics dashboard',
     icon: 'marketing',
   },
   {
@@ -437,8 +443,8 @@ const solutions: SolutionCapability[] = [
     description:
       'Responsive web portals engineered with clean modular APIs, strong authentication, and cloud-ready deployment.',
     features: ['Custom portals', 'Modular APIs', 'Responsive UI', 'Cloud hosting'],
-    imageUrl: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Developer workstation running a custom web application',
+    imageUrl: lasyaPriyaHospitalDashboardImage,
+    imageAlt: 'Lasya Priya pediatric clinic appointment management portal',
     icon: 'code',
   },
 ]
