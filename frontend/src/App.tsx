@@ -1011,7 +1011,7 @@ function Hero({ heroContent }: { heroContent?: PublicSiteContent['hero'] }) {
             <a className="button button--primary" href="#services">
               Explore Services <Icon name="arrow" size={18} />
             </a>
-            <a className="button button--outline" href="#contact">
+            <a className="button button--outline hero-contact" href="#contact">
               Contact Us <Icon name="phone" size={16} />
             </a>
           </motion.div>
