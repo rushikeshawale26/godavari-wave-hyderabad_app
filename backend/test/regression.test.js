@@ -1580,3 +1580,42 @@ test("resume is restored if database deletion fails and legacy deletion removes 
   assert.equal(legacyDelete.status, 200);
   await assert.rejects(fs.access(resumePath));
 });
+
+test("phone migration preserves branch data and seed and chat agree", async () => {
+  const { seedBranches } = require("../seeds/branchSeed");
+  const old = await Branch.create(branchPayload({ city: "RAJAHMUNDRY" }));
+  const before = await Branch.findById(old._id).lean();
+  await seedBranches();
+  assert.equal(await Branch.countDocuments(), 1);
+  await seedBranches({ insertMissing: true });
+  await seedBranches({ insertMissing: true });
+  assert.equal(await Branch.countDocuments(), 4);
+  assert.deepEqual(await Branch.findById(old._id).lean(), {
+    ...before, phones: ["+91 7799822488"],
+  });
+  for (const [city, number] of Object.entries({
+    Rajahmundry: "7799822488", Hyderabad: "7799822121",
+    Visakhapatnam: "7799822366", Vijayawada: "7799822811",
+  })) {
+    const row = await Branch.findOne({ city }).collation({ locale: "en", strength: 2 });
+    assert.deepEqual(row.phones, ["+91 " + number]);
+    const { reply } = buildVerifiedFallbackReply(city + " branch phone", []);
+    assert.ok(reply.includes("(tel:+91" + number + ")"));
+  }
+  const chat = await readJson(await request("/api/chat", {
+    method: "POST",
+    body: { sessionId: "branch-directory-test", messages: [{ role: "user", content: "List all branch phone numbers" }] },
+  }));
+  assert.equal(chat.status, 200);
+  assert.deepEqual(chat.body.data.reply.match(/tel:\+91\d{10}/g).sort(), [
+    "tel:+917799822121", "tel:+917799822366", "tel:+917799822488", "tel:+917799822811",
+  ]);
+  // The chat endpoint saves history asynchronously after responding.
+  const deadline = Date.now() + 3000;
+  let saved;
+  do {
+    saved = await ChatConversation.findOne({ sessionId: "branch-directory-test" }).lean();
+    if (!saved) await new Promise((resolve) => setTimeout(resolve, 20));
+  } while (!saved && Date.now() < deadline);
+  assert.equal(saved?.lastReply, chat.body.data.reply);
+});

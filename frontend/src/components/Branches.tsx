@@ -1,3 +1,4 @@
+import { branchPhones } from '../branchPhones'
 import { useEffect, useState } from 'react'
 import { ArrowRight, Building2, Map, MapPin, Phone } from 'lucide-react'
 import { Reveal, RevealItem, StaggeredGrid } from './Reveal'
@@ -45,7 +46,7 @@ const DEFAULT_BRANCHES: Branch[] = [
     region: 'Rajamahendravaram, Andhra Pradesh',
     address:
       '3rd Floor,BVR Enclave , Above Yamaha Showroom,Morampudi, Rajamahendravaram,AP 533103.',
-    phones: ['+91 7799 822 811', '+91 8688 883 323'],
+    phones: ['+91 ' + branchPhones.rajahmundry],
     imageUrl: rajahmundryImage,
     imageAlt:
       'Godavari river arch bridge in Rajahmundry at sunset, representing the headquarters location.',
@@ -69,7 +70,7 @@ const DEFAULT_BRANCHES: Branch[] = [
     isHeadquarters: false,
     region: 'Gachibowli, Hyderabad, Telangana',
     address: 'Meenakshi Tech Park, Gachibowli, Hyderabad, Telangana',
-    phones: ['+91 7799 822744'],
+    phones: ['+91 ' + branchPhones.hyderabad],
     imageUrl: hyderabadImage,
     imageAlt:
       'Hyderabad HITEC city and tech park skyline representing the Hyderabad branch.',
@@ -94,7 +95,7 @@ const DEFAULT_BRANCHES: Branch[] = [
     region: 'Yendada, Visakhapatnam, Andhra Pradesh',
     address:
       'KP ICON,opp.MK Gold Coast,Yendada,Visakhapatnam,Andhra Pradesh',
-    phones: ['+91 81216 72244'],
+    phones: ['+91 ' + branchPhones.visakhapatnam],
     imageUrl: visakhapatnamImage,
     imageAlt:
       'Visakhapatnam coastline and hills representing the Visakhapatnam branch.',
@@ -118,7 +119,7 @@ const DEFAULT_BRANCHES: Branch[] = [
     isHeadquarters: false,
     region: 'Vijayawada, Andhra Pradesh',
     address: 'Vijayawada, Andhra Pradesh',
-    phones: ['+91 7799 822 811'],
+    phones: ['+91 ' + branchPhones.vijayawada],
     imageUrl: vijayawadaImage,
     imageAlt:
       'Prakasam Barrage and Krishna river in Vijayawada representing the Vijayawada branch.',
@@ -281,6 +282,7 @@ export default function Branches({
           const isUnsplash = branch.imageUrl?.includes('unsplash.com')
           return {
             ...branch,
+            phones: branchPhones[id] ? ['+91 ' + branchPhones[id]] : branch.phones,
             id,
             name: branch.city,
             imageUrl: (!isUnsplash && branch.imageUrl) ? branch.imageUrl : (localImg || branch.imageUrl),

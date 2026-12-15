@@ -298,3 +298,15 @@ select:-webkit-autofill:focus {
     animation: none !important;
   }
 }
+
+@theme {
+  --animate-page-enter: page-enter 220ms ease-out;
+  @keyframes page-enter {
+    from { opacity: .68; }
+    to { opacity: 1; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

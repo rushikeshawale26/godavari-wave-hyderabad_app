@@ -51,7 +51,7 @@ import {
   getPublicSiteContent,
   type PublicSiteContent,
 } from './services/api'
-import Branches from './components/Branches'
+import { PageReady, Skeleton } from './components/Loading'
 import BrandLogo from './components/BrandLogo'
 import ContactEnquiryContent from './components/ContactEnquiryContent'
 import EnquiryPopupModal from './components/EnquiryPopupModal'
@@ -71,6 +71,7 @@ import { Reveal, RevealItem, StaggeredGrid } from './components/Reveal'
 import './App.css'
 import { motion, useReducedMotion, type Variants } from 'motion/react'
 
+const Branches = lazy(() => import('./components/Branches'))
 const ChatAssistant = lazy(() => import('./components/ChatAssistant'))
 const AdminLeadsPage = lazy(() => import('./pages/AdminLeadsPage'))
 const Careers = lazy(() => import('./pages/Careers'))
@@ -647,13 +648,8 @@ function Header({ onOpenCareers }: { onOpenCareers: () => void }) {
     closeServicesMenuImmediate()
     setMenuOpen(false)
 
-    if (pathname !== '/') {
-      navigate('/#services')
-      return
-    }
-
-    document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' })
-  }, [closeServicesMenuImmediate, navigate, pathname])
+    navigate('/#services')
+  }, [closeServicesMenuImmediate, navigate])
 
   return (
     <header
@@ -768,9 +764,9 @@ function Header({ onOpenCareers }: { onOpenCareers: () => void }) {
                 {label}
               </Link>
             ) : (
-              <a
+              <Link
                 key={href}
-                href={target}
+                to={target}
                 aria-current={
                   pathname === '/' && activeSection === href.slice(1)
                     ? 'location'
@@ -783,7 +779,7 @@ function Header({ onOpenCareers }: { onOpenCareers: () => void }) {
                 }}
               >
                 {label}
-              </a>
+              </Link>
             )
           })}
           <div className="nav-actions-group">
@@ -1588,17 +1584,17 @@ function HomePage({ onOpenCareers }: { onOpenCareers: () => void }) {
 
   return (
     <>
-      <main id="main-content">
+      <main id="main-content" className="motion-safe:animate-page-enter">
         <div className="hero-switcher" id="home">
-          <div className="hero-switcher-desktop">
+          {!isMobile && <div className="hero-switcher-desktop">
             <Hero heroContent={siteContent?.hero} />
-          </div>
-          <div className="hero-switcher-mobile">
+          </div>}
+          {isMobile && <div className="hero-switcher-mobile">
             <MobileHeroCarousel
               heroContent={siteContent?.hero}
               isActive={isMobile}
             />
-          </div>
+          </div>}
         </div>
         <About />
         <TechnologyStrip />
@@ -1610,7 +1606,13 @@ function HomePage({ onOpenCareers }: { onOpenCareers: () => void }) {
         <Projects isMobile={isMobile} />
         <Lifecycle />
         <Leadership onOpenCareers={onOpenCareers} />
-        <Branches branchOverrides={siteContent?.branches} />
+        <Suspense fallback={
+          <div id="branches" className="min-h-[36rem]">
+            <Skeleton label="Loading locations" />
+          </div>
+        }>
+          <Branches branchOverrides={siteContent?.branches} />
+        </Suspense>
         <Contact onSubmitted={handleEnquirySubmitted} />
       </main>
       <EnquiryPopupModal
@@ -1622,25 +1624,10 @@ function HomePage({ onOpenCareers }: { onOpenCareers: () => void }) {
   )
 }
 
-type SuspenseFallbackVariant = 'page' | 'admin' | 'compact'
-
-function SuspenseFallback({
-  label,
-  variant = 'page',
-}: {
-  label: string
-  variant?: SuspenseFallbackVariant
-}) {
-  const variantClassName =
-    variant === 'admin'
-      ? 'min-h-screen bg-[#07162c] text-white'
-      : variant === 'compact'
-        ? 'fixed bottom-5 right-5 z-50 rounded-full bg-slate-900 px-4 py-3 text-white shadow-lg'
-        : 'min-h-[50vh] text-slate-600'
-
+function AdminLoading() {
   return (
     <div
-      className={`flex items-center justify-center gap-3 text-sm font-semibold ${variantClassName}`}
+      className="flex min-h-screen items-center justify-center gap-3 bg-[#07162c] text-sm font-semibold text-white"
       role="status"
       aria-live="polite"
     >
@@ -1648,13 +1635,13 @@ function SuspenseFallback({
         className="h-5 w-5 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
         aria-hidden="true"
       />
-      {label}
+      Loading Admin Console...
     </div>
   )
 }
 
 function AppRoutes() {
-  const { pathname, hash } = useLocation()
+  const { pathname, hash, key } = useLocation()
   const navigate = useNavigate()
   const isAdminRoute = pathname === '/leads' || pathname.startsWith('/leads/')
 
@@ -1664,18 +1651,24 @@ function AppRoutes() {
 
   useEffect(() => {
     if (isAdminRoute) return
-    window.requestAnimationFrame(() => {
-      if (hash) {
-        document.getElementById(hash.slice(1))?.scrollIntoView()
+    const target = hash ? document.getElementById(hash.slice(1)) : null
+    const frame = window.requestAnimationFrame(() => {
+      if (target) {
+        target.classList.add('motion-safe:animate-page-enter')
+        target.scrollIntoView()
       } else {
         window.scrollTo({ top: 0, behavior: 'auto' })
       }
     })
-  }, [hash, isAdminRoute, pathname])
+    return () => {
+      window.cancelAnimationFrame(frame)
+      target?.classList.remove('motion-safe:animate-page-enter')
+    }
+  }, [hash, isAdminRoute, pathname, key])
 
   if (isAdminRoute) {
     return (
-      <Suspense fallback={<SuspenseFallback label="Loading Admin Console..." variant="admin" />}>
+      <Suspense fallback={<AdminLoading />}>
         <Routes>
           <Route path="/leads" element={<AdminLeadsPage />} />
           <Route path="/leads/*" element={<AdminLeadsPage />} />
@@ -1688,7 +1681,10 @@ function AppRoutes() {
     <>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <Header onOpenCareers={handleOpenCareers} />
-      <Suspense fallback={<SuspenseFallback label="Loading page..." />}>
+      <Suspense key={pathname} fallback={
+        <div className="min-h-screen"><Skeleton label="Loading page" /></div>
+      }>
+        <PageReady />
         <Routes>
           <Route
             path="/"
@@ -1711,11 +1707,7 @@ function AppRoutes() {
         </Routes>
       </Suspense>
       <Footer />
-      <Suspense
-        fallback={
-          <SuspenseFallback label="Loading chat assistant..." variant="compact" />
-        }
-      >
+      <Suspense fallback={null}>
         <ChatAssistant />
       </Suspense>
     </>

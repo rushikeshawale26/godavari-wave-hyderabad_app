@@ -1,3 +1,4 @@
+import { branchPhones, branchTel } from '../../branchPhones'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   Building2,
@@ -415,6 +416,11 @@ export function AdminContentSection({
               key={branch.id}
               className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-white/10 dark:bg-white/5"
             >
+              {branchPhones[branch.id] && (
+                <a className="text-sm text-blue-600 dark:text-sky-300" href={branchTel(branchPhones[branch.id])}>
+                  +91 {branchPhones[branch.id]}
+                </a>
+              )}
               <input
                 value={branch.name}
                 aria-label={`${branch.name} display name`}

@@ -1,3 +1,4 @@
+import { branchPhones, branchTel } from '../branchPhones'
 import chatbotLogo from '../assets/brand/chatbot.png'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
@@ -71,8 +72,14 @@ const createWelcomeMessage = (): ConversationMessage => ({
 })
 
 const getHumanSupportReply = (content: string, hasWhatsApp: boolean) => {
-  const contact =
-    'Godavari Wave Technologies, Hyderabad Branch — [+91 7799822121](tel:+917799822121)'
+  const matches = Object.entries(branchPhones).filter(([city]) =>
+    content.toLowerCase().includes(city) || /all branches|branch numbers/i.test(content),
+  )
+  const contact = (matches.length ? matches : [['hyderabad', branchPhones.hyderabad]])
+    .map(([city, number]) =>
+      'Godavari Wave Technologies, ' + city[0].toUpperCase() + city.slice(1) +
+      ' Branch — [+91 ' + number + '](' + branchTel(number) + ')',
+    ).join('\n\n')
   const whatsappSuffix = hasWhatsApp
     ? '\n\nYou can also use the WhatsApp button below.'
     : ''
@@ -127,7 +134,7 @@ const formatTime = (date: Date) =>
   }).format(date)
 
 const safeMarkdownUrl = (value: string): string | null => {
-  if (value.trim() === 'tel:+917799822121') return value.trim()
+  if (Object.values(branchPhones).some(number => branchTel(number) === value.trim())) return value.trim()
   try {
     const parsed = new URL(value)
     return ['https:', 'http:', 'mailto:'].includes(parsed.protocol)

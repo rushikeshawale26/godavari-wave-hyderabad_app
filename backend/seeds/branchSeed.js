@@ -1,4 +1,4 @@
-require("dotenv").config();
+const branchPhones = require("../config/branchPhones");
 
 const mongoose = require("mongoose");
 const Branch = require("../models/Branch");
@@ -9,7 +9,7 @@ const branches = [
     isHeadquarters: true,
     address:
       "3rd Floor,BVR Enclave , Above Yamaha Showroom,Morampudi, Rajamahendravaram,AP 533103.",
-    phones: ["+91 7799 822 811", "+91 8688 883 323"],
+    phones: ["+91 " + branchPhones.Rajahmundry],
     imageUrl:
       "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=85",
     lat: 17.0005,
@@ -24,7 +24,7 @@ const branches = [
     city: "Hyderabad",
     isHeadquarters: false,
     address: "Meenakshi Tech Park, Gachibowli, Hyderabad, Telangana",
-    phones: ["+91 7799 822744"],
+    phones: ["+91 " + branchPhones.Hyderabad],
     imageUrl:
       "https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=1200&q=85",
     lat: 17.385,
@@ -40,7 +40,7 @@ const branches = [
     isHeadquarters: false,
     address:
       "KP ICON,opp.MK Gold Coast,Yendada,Visakhapatnam,Andhra Pradesh",
-    phones: ["+91 81216 72244"],
+    phones: ["+91 " + branchPhones.Visakhapatnam],
     imageUrl:
       "https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=1200&q=85",
     lat: 17.6868,
@@ -55,7 +55,7 @@ const branches = [
     city: "Vijayawada",
     isHeadquarters: false,
     address: "Vijayawada, Andhra Pradesh",
-    phones: ["+91 7799 822 811"],
+    phones: ["+91 " + branchPhones.Vijayawada],
     imageUrl:
       "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=85",
     lat: 16.5062,
@@ -68,31 +68,38 @@ const branches = [
   },
 ];
 
-const seedBranches = async () => {
-  if (!process.env.MONGO_URI) {
-    throw new Error("MONGO_URI is required to seed branches");
-  }
-
-  await mongoose.connect(process.env.MONGO_URI);
-  await Branch.init();
-
+// Use the native collection for existing rows so even timestamps stay intact.
+async function seedBranches({ insertMissing = false } = {}) {
+  const collation = { locale: "en", strength: 2 };
   for (const branch of branches) {
-    const result = await Branch.updateOne(
-      { city: branch.city },
-      { $set: branch },
-      { upsert: true, collation: { locale: "en", strength: 2 } }
+    const { city, phones } = branch;
+    const result = await Branch.collection.updateOne(
+      { city }, { $set: { phones } }, { collation }
     );
-    console.log(
-      `${result.upsertedCount ? "Created" : "Updated"} branch: ${branch.city}`
-    );
+    if (insertMissing && !result.matchedCount) {
+      await Branch.updateOne(
+        { city }, { $setOnInsert: branch },
+        { upsert: true, collation, timestamps: false }
+      );
+    }
+    if (!result.matchedCount && !insertMissing) console.warn("Missing branch:", city);
+    else console.log("Branch phone checked:", city);
   }
-};
+}
 
-seedBranches()
-  .catch((error) => {
+module.exports = { seedBranches };
+
+if (require.main === module) {
+  require("dotenv").config();
+  async function run() {
+    if (!process.env.MONGO_URI) throw new Error("MONGO_URI is required");
+    await mongoose.connect(process.env.MONGO_URI);
+    const insertMissing = !process.argv.includes("--phones-only");
+    if (insertMissing) await Branch.init();
+    await seedBranches({ insertMissing });
+  }
+  run().catch((error) => {
     console.error("Branch seed failed:", error.message);
     process.exitCode = 1;
-  })
-  .finally(async () => {
-    await mongoose.disconnect();
-  });
+  }).finally(() => mongoose.disconnect());
+}

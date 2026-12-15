@@ -40,7 +40,6 @@ export default function HeroScene() {
   const [canRenderScene, setCanRenderScene] = useState<boolean>(
     () => !shouldShowFallback(),
   )
-  const [shouldLoadScene, setShouldLoadScene] = useState(false)
   const [hasRenderedScene, setHasRenderedScene] = useState(false)
   const [isVisible, setIsVisible] = useState<boolean>(true)
   const handleFirstFrame = useCallback(() => setHasRenderedScene(true), [])
@@ -102,12 +101,6 @@ export default function HeroScene() {
     }
   }, [])
 
-  useEffect(() => {
-    if (!canRenderScene || !isVisible || shouldLoadScene) return
-
-    const timeoutId = window.setTimeout(() => setShouldLoadScene(true), 250)
-    return () => window.clearTimeout(timeoutId)
-  }, [canRenderScene, isVisible, shouldLoadScene])
 
   if (!canRenderScene) {
     return <HeroGlobeFallback />
@@ -116,7 +109,7 @@ export default function HeroScene() {
   return (
     <div ref={containerRef} className="hero-3d-wrapper">
       <Suspense fallback={null}>
-        {shouldLoadScene && (
+        {(isVisible || hasRenderedScene) && (
           <HeroGlobeScene
             isVisible={isVisible}
             hasRendered={hasRenderedScene}

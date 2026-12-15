@@ -7,7 +7,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Search, X } from 'lucide-react'
 
 export interface NavbarSearchProps {
@@ -339,7 +339,6 @@ export default function NavbarSearch({
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listboxId = useId()
-  const { pathname } = useLocation()
   const navigate = useNavigate()
 
   const trimmedQuery = query.trim()
@@ -379,19 +378,13 @@ export default function NavbarSearch({
       }
 
       if (item.href.startsWith('#')) {
-        if (pathname !== '/') {
-          navigate(`/${item.href}`)
-          return
-        }
-        document
-          .getElementById(item.href.slice(1))
-          ?.scrollIntoView({ behavior: 'smooth' })
+        navigate(`/${item.href}`)
         return
       }
 
       navigate(item.href)
     },
-    [navigate, onNavigate, onOpenCareers, onSelectService, pathname],
+    [navigate, onNavigate, onOpenCareers, onSelectService],
   )
 
   const handleClear = useCallback(() => {
