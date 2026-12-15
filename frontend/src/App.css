@@ -11360,3 +11360,19 @@ html.dark .theme-switch-thumb {
 .site-footer .footer-back-to-top-btn {
   color: #ffffff;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-contact svg {
+    transform-origin: center;
+    animation: hero-phone-ring 4s ease-in-out 0.8s infinite;
+  }
+}
+
+@keyframes hero-phone-ring {
+  0%, 18%, 100% { rotate: 0deg; }
+  3% { rotate: -16deg; }
+  6% { rotate: 14deg; }
+  9% { rotate: -11deg; }
+  12% { rotate: 8deg; }
+  15% { rotate: -4deg; }
+}
